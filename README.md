@@ -43,6 +43,7 @@ All demo accounts use the password **`Ncet@2026`** — change or delete them bef
 | Recruiter | `recruiter` |
 
 `python manage.py seed_demo --flush` wipes college data and recreates it.
+`python manage.py reset_testing_data` resets operational records (students, faculty profiles, attendance, fees, exams, applications, placements) to `0` for clean dashboard testing while preserving accounts, courses, and website content.
 
 ---
 

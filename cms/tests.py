@@ -4,6 +4,7 @@ from decimal import Decimal
 
 from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.core.management import call_command
 from django.test import TestCase, override_settings
 from django.urls import reverse
 
@@ -252,3 +253,24 @@ class WorkflowTests(TestCase):
         for u in [self.admin, self.principal, self.hod, self.officer, self.accountant, self.examofficer, self.placement, self.fac_user]:
             self.login(u)
             self.assertEqual(self.client.get(reverse("cms:dashboard")).status_code, 200, u.role)
+
+    def test_reset_testing_data_zeros_principal_and_faculty_dashboards(self):
+        self._student("rst1")
+        call_command("reset_testing_data")
+        self.assertEqual(m.Student.objects.count(), 0)
+        self.assertEqual(m.FacultyProfile.objects.count(), 0)
+        self.assertEqual(m.Subject.objects.filter(faculty__isnull=False).count(), 0)
+        self.assertTrue(User.objects.filter(username="principal").exists())
+        self.assertTrue(m.Course.objects.filter(pk=self.course.pk).exists())
+        self.login(self.principal)
+        r_prin = self.client.get(reverse("cms:dashboard"))
+        self.assertEqual(r_prin.status_code, 200)
+        self.assertEqual(r_prin.context["total_students"], 0)
+        self.assertEqual(r_prin.context["total_faculty"], 0)
+        self.assertEqual(r_prin.context["applications_total"], 0)
+        self.login(self.fac_user)
+        r_fac = self.client.get(reverse("cms:dashboard"))
+        self.assertEqual(r_fac.status_code, 200)
+        self.assertEqual(len(r_fac.context["subjects"]), 0)
+        self.assertEqual(len(r_fac.context["today_classes"]), 0)
+        self.assertEqual(len(r_fac.context["open_exams"]), 0)
