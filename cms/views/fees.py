@@ -82,7 +82,7 @@ def _razorpay_order(payment):
 @require_POST
 @transaction.atomic
 def payment_callback(request, pk):
-    payment = get_object_or_404(m.Payment.objects.select_for_update().select_related("invoice__student__user", "invoice__student__parent"), pk=pk)
+    payment = get_object_or_404(m.Payment.objects.select_for_update(), pk=pk)
     _invoice_for_payer(request.user, payment.invoice_id)
     if payment.status == "success":
         return redirect("cms:receipt", payment.pk)
