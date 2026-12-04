@@ -1,0 +1,23 @@
+[Unit]
+Description=College ERP Gunicorn Daemon
+After=network.target
+
+[Service]
+User=ubuntu
+Group=www-data
+WorkingDirectory=/opt/college-erp
+EnvironmentFile=/opt/college-erp/.env
+ExecStart=/opt/college-erp/.venv/bin/gunicorn \
+    --workers 3 \
+    --bind unix:/run/college-erp/gunicorn.sock \
+    --access-logfile /var/log/college-erp/access.log \
+    --error-logfile /var/log/college-erp/error.log \
+    --capture-output \
+    config.wsgi:application
+RuntimeDirectory=college-erp
+LogsDirectory=college-erp
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

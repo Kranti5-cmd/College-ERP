@@ -1,4 +1,4 @@
-/* NCET Autonomous brand overrides on top of the template theme */
+/* GIFT Autonomous brand overrides on top of the template theme */
 .brand-logo { max-height: 64px; width: auto; }
 .header-logo .brand-logo { max-height: 70px; }
 .footer-brand { max-height: 80px; background: #fff; padding: 8px 14px; border-radius: 10px; }
@@ -14,7 +14,7 @@
 
 .side-quick li a { display: inline-flex; align-items: center; }
 
-/* Hero background photos from NCET */
+/* Hero background photos from GIFT */
 .hero-1 .th-hero-bg { background-size: cover; background-position: center; }
 .hero-1 .th-hero-bg::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, rgba(8,25,51,.85) 0%, rgba(8,25,51,.45) 60%, rgba(8,25,51,.2) 100%); }
 
@@ -39,7 +39,7 @@
 .table-plain th { color: var(--title-color); }
 .chancellor-thumb img { border-radius: 20px; }
 
-/* NCET logo inside the rotating badge */
+/* GIFT logo inside the rotating badge */
 .discount-wrapp .logo img.circle-gift { width: 64px; height: 64px; object-fit: contain; background: #fff; border-radius: 50%; padding: 6px; }
 /* Faculty photo fallback: initials avatar */
 .faculty-avatar { aspect-ratio: 1 / 1; width: 100%; border-radius: 20px; display: grid; place-items: center;

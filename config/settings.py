@@ -1,5 +1,5 @@
 """
-Django settings for the NCET Autonomous College Management System.
+Django settings for the GIFT Autonomous College Management System.
 
 All secrets / environment specific values come from environment variables
 (or a local `.env` file). See `.env.example`.
@@ -74,8 +74,11 @@ TEMPLATES = [
 
 WSGI_APPLICATION = "config.wsgi.application"
 
-# Database: SQLite by default, PostgreSQL when DATABASE_* variables are set.
+# Database: SQLite by default, PostgreSQL (local or AWS RDS) when DB_ENGINE=postgres.
 if os.getenv("DB_ENGINE", "sqlite") == "postgres":
+    _pg_options = {}
+    if os.getenv("DB_SSLMODE"):
+        _pg_options["sslmode"] = os.getenv("DB_SSLMODE")
     DATABASES = {
         "default": {
             "ENGINE": "django.db.backends.postgresql",
@@ -84,6 +87,7 @@ if os.getenv("DB_ENGINE", "sqlite") == "postgres":
             "PASSWORD": os.getenv("DB_PASSWORD", ""),
             "HOST": os.getenv("DB_HOST", "localhost"),
             "PORT": os.getenv("DB_PORT", "5432"),
+            **({"OPTIONS": _pg_options} if _pg_options else {}),
         }
     }
 else:
@@ -114,11 +118,34 @@ USE_TZ = True
 STATIC_URL = "/static/"
 STATICFILES_DIRS = [BASE_DIR / "static"]
 STATIC_ROOT = BASE_DIR / "staticfiles"
+AWS_REGION = os.getenv("AWS_REGION", "ap-south-1")
+AWS_STORAGE_BUCKET_NAME = os.getenv("AWS_STORAGE_BUCKET_NAME", "").strip()
+AWS_S3_CUSTOM_DOMAIN = os.getenv("AWS_S3_CUSTOM_DOMAIN", "").strip()
+
+if AWS_STORAGE_BUCKET_NAME:
+    _s3_options = {
+        "bucket_name": AWS_STORAGE_BUCKET_NAME,
+        "region_name": AWS_REGION,
+        "location": os.getenv("AWS_S3_MEDIA_LOCATION", "media"),
+        "default_acl": None,
+        "file_overwrite": False,
+        "querystring_auth": not bool(AWS_S3_CUSTOM_DOMAIN),
+        "querystring_expire": int(os.getenv("AWS_S3_URL_EXPIRE_SECONDS", "3600")),
+        "signature_version": "s3v4",
+        "object_parameters": {"ServerSideEncryption": "AES256"},
+    }
+    if AWS_S3_CUSTOM_DOMAIN:
+        _s3_options["custom_domain"] = AWS_S3_CUSTOM_DOMAIN
+    _default_storage = {"BACKEND": "storages.backends.s3.S3Storage", "OPTIONS": _s3_options}
+    MEDIA_URL = f"https://{AWS_S3_CUSTOM_DOMAIN}/" if AWS_S3_CUSTOM_DOMAIN else f"https://{AWS_STORAGE_BUCKET_NAME}.s3.{AWS_REGION}.amazonaws.com/"
+else:
+    _default_storage = {"BACKEND": "django.core.files.storage.FileSystemStorage"}
+    MEDIA_URL = "/media/"
+
 STORAGES = {
-    "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
+    "default": _default_storage,
     "staticfiles": {"BACKEND": "whitenoise.storage.CompressedStaticFilesStorage"},
 }
-MEDIA_URL = "/media/"
 MEDIA_ROOT = BASE_DIR / "media"
 FILE_UPLOAD_MAX_MEMORY_SIZE = 5 * 1024 * 1024
 DATA_UPLOAD_MAX_MEMORY_SIZE = 10 * 1024 * 1024
@@ -135,7 +162,7 @@ if os.getenv("EMAIL_HOST"):
     EMAIL_USE_TLS = env_bool("EMAIL_USE_TLS", True)
 else:
     EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
-DEFAULT_FROM_EMAIL = os.getenv("DEFAULT_FROM_EMAIL", "NCET Autonomous <noreply@localhost>")
+DEFAULT_FROM_EMAIL = os.getenv("DEFAULT_FROM_EMAIL", "GIFT Autonomous <noreply@localhost>")
 
 # REST API + JWT
 REST_FRAMEWORK = {
@@ -183,10 +210,40 @@ if not DEBUG:
 SESSION_COOKIE_HTTPONLY = True
 X_FRAME_OPTIONS = "DENY"
 
+AWS_CLOUDWATCH_LOG_GROUP = os.getenv("AWS_CLOUDWATCH_LOG_GROUP", "").strip()
+_log_handlers = {
+    "console": {
+        "class": "logging.StreamHandler",
+        "formatter": "standard",
+    }
+}
+_active_handlers = ["console"]
+if AWS_CLOUDWATCH_LOG_GROUP:
+    import boto3
+
+    _log_handlers["cloudwatch"] = {
+        "class": "watchtower.CloudWatchLogHandler",
+        "log_group_name": AWS_CLOUDWATCH_LOG_GROUP,
+        "boto3_client": boto3.client("logs", region_name=AWS_REGION),
+        "formatter": "standard",
+    }
+    _active_handlers.append("cloudwatch")
+
 LOGGING = {
     "version": 1,
     "disable_existing_loggers": False,
-    "handlers": {"console": {"class": "logging.StreamHandler"}},
-    "root": {"handlers": ["console"], "level": "INFO" if not DEBUG else "WARNING"},
-    "loggers": {"django.request": {"handlers": ["console"], "level": "ERROR", "propagate": False}},
+    "formatters": {
+        "standard": {
+            "format": "[{asctime}] {levelname} {name}: {message}",
+            "style": "{",
+        }
+    },
+    "handlers": _log_handlers,
+    "root": {"handlers": _active_handlers, "level": "INFO" if not DEBUG else "WARNING"},
+    "loggers": {
+        "django.request": {"handlers": _active_handlers, "level": "ERROR", "propagate": False},
+        "django.security": {"handlers": _active_handlers, "level": "WARNING", "propagate": False},
+        "accounts": {"handlers": _active_handlers, "level": "INFO", "propagate": False},
+        "cms": {"handlers": _active_handlers, "level": "INFO", "propagate": False},
+    },
 }
