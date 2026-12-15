@@ -18,6 +18,7 @@ class Role(models.TextChoices):
     SECURITY = "security", "Security Guard"
     MESS_MANAGER = "mess_manager", "Mess Manager"
     MAINTENANCE = "maintenance", "Maintenance Staff"
+    LIBRARIAN = "librarian", "Librarian"
     STUDENT = "student", "Student"
     PARENT = "parent", "Parent"
     RECRUITER = "recruiter", "Recruiter"

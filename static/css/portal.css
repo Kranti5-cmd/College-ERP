@@ -166,3 +166,9 @@ a:hover { color: var(--theme-dark); }
     .toolbar form { width: 100%; }
     .btn-user { padding-right: 8px; }
 }
+
+/* library */
+.st-issued { background: #e8efff; color: var(--info); }
+.st-returned { background: #e6f6ec; color: var(--ok); }
+.lib-bar { height: 8px; border-radius: 6px; background: #eef1f5; overflow: hidden; }
+.lib-bar > span { display: block; height: 100%; background: var(--theme); }

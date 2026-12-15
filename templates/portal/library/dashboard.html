@@ -1,0 +1,77 @@
+{% extends "portal/base.html" %}
+{% load humanize %}
+{% block title %}Library Dashboard{% endblock %}
+{% block page_title %}Library Management Dashboard{% endblock %}
+{% block crumb %}Central Library · {{ today|date:"l, d M Y" }}{% endblock %}
+{% block content %}
+{% if can_manage %}
+<div class="d-flex flex-wrap gap-2 mb-3">
+    <a href="{% url 'cms:library_issue' %}" class="btn-theme"><i class="fa-solid fa-hand-holding"></i> Issue a book</a>
+    <a href="{% url 'cms:library_issues' %}?status=issued" class="btn-ghost"><i class="fa-solid fa-rotate-left"></i> Return / renew</a>
+    <a href="{% url 'cms:resource_add' 'book' %}" class="btn-ghost"><i class="fa-solid fa-plus"></i> Add book</a>
+    <a href="{% url 'cms:library_issues' %}?status=overdue" class="btn-ghost"><i class="fa-solid fa-triangle-exclamation"></i> Overdue ({{ overdue_count }})</a>
+</div>
+{% endif %}
+
+<div class="row g-3 mb-3">
+    <div class="col-6 col-xl-3"><div class="card-p"><div class="stat"><div class="ico blue"><i class="fa-solid fa-book"></i></div><div><div class="val">{{ titles|intcomma }}</div><div class="lbl">Book Titles · {{ total_copies|intcomma }} copies</div></div></div></div></div>
+    <div class="col-6 col-xl-3"><div class="card-p"><div class="stat"><div class="ico amber"><i class="fa-solid fa-book-open-reader"></i></div><div><div class="val">{{ issued_now }}</div><div class="lbl">Currently Issued ({{ utilisation }}%)</div></div></div></div></div>
+    <div class="col-6 col-xl-3"><div class="card-p"><div class="stat"><div class="ico green"><i class="fa-solid fa-layer-group"></i></div><div><div class="val">{{ available|intcomma }}</div><div class="lbl">Copies on Shelf</div></div></div></div></div>
+    <div class="col-6 col-xl-3"><div class="card-p"><div class="stat"><div class="ico"><i class="fa-solid fa-clock"></i></div><div><div class="val">{{ overdue_count }}</div><div class="lbl">Overdue Books</div></div></div></div></div>
+    <div class="col-6 col-xl-3"><div class="card-p"><div class="stat"><div class="ico blue"><i class="fa-solid fa-users"></i></div><div><div class="val">{{ members_active }}</div><div class="lbl">Members Holding Books</div></div></div></div></div>
+    <div class="col-6 col-xl-3"><div class="card-p"><div class="stat"><div class="ico amber"><i class="fa-solid fa-calendar-day"></i></div><div><div class="val">{{ due_today|length }}</div><div class="lbl">Due Today</div></div></div></div></div>
+    <div class="col-6 col-xl-3"><div class="card-p"><div class="stat"><div class="ico green"><i class="fa-solid fa-indian-rupee-sign"></i></div><div><div class="val">₹{{ fines_collected|floatformat:0|intcomma }}</div><div class="lbl">Fines Collected</div></div></div></div></div>
+    <div class="col-6 col-xl-3"><div class="card-p"><div class="stat"><div class="ico"><i class="fa-solid fa-hourglass-half"></i></div><div><div class="val">₹{{ fines_pending|floatformat:0|intcomma }}</div><div class="lbl">Fines Pending</div></div></div></div></div>
+</div>
+
+<div class="row g-3 mb-3">
+    <div class="col-lg-8"><div class="card-p"><div class="card-head"><h2>Issues vs Returns — last 6 months</h2></div><div class="chart-box"><canvas id="cTrend"></canvas></div></div></div>
+    <div class="col-lg-4"><div class="card-p"><div class="card-head"><h2>Collection by Category</h2></div><div class="chart-box"><canvas id="cCat"></canvas></div></div></div>
+    <div class="col-lg-6"><div class="card-p"><div class="card-head"><h2>Books Out by Department</h2></div><div class="chart-box"><canvas id="cDept"></canvas></div></div></div>
+    <div class="col-lg-6"><div class="card-p"><div class="card-head"><h2>Books Out by Member Type</h2></div><div class="chart-box"><canvas id="cRole"></canvas></div></div></div>
+</div>
+
+<div class="row g-3">
+    <div class="col-lg-7"><div class="card-p">
+        <div class="card-head"><h2>Overdue Books</h2><a href="{% url 'cms:library_issues' %}?status=overdue" class="small">View all</a></div>
+        <div class="table-wrap"><table class="table-p">
+            <thead><tr><th>Book</th><th>Member</th><th>Due</th><th>Late</th><th>Fine</th>{% if can_manage %}<th></th>{% endif %}</tr></thead>
+            <tbody>{% for i in overdue_list %}<tr>
+                <td>{{ i.book.title }}<div class="small text-muted">{{ i.book.accession_no }}</div></td>
+                <td>{{ i.member.display_name }}<div class="small text-muted">{{ i.member.get_role_display }}</div></td>
+                <td>{{ i.due_on|date:"d M" }}</td><td><span class="st st-overdue">{{ i.days_overdue }} d</span></td><td>₹{{ i.current_fine|floatformat:0 }}</td>
+                {% if can_manage %}<td class="actions"><form method="post" action="{% url 'cms:library_return' i.pk %}">{% csrf_token %}<input type="hidden" name="next" value="{{ request.path }}"><button class="btn-ghost btn-sm-p">Return</button></form></td>{% endif %}
+            </tr>{% empty %}<tr><td colspan="6" class="empty">No overdue books. 🎉</td></tr>{% endfor %}</tbody>
+        </table></div>
+    </div></div>
+    <div class="col-lg-5"><div class="card-p">
+        <div class="card-head"><h2>Most Borrowed</h2><a href="{% url 'cms:resource_list' 'book' %}" class="small">Catalogue</a></div>
+        <div class="table-wrap"><table class="table-p">
+            <thead><tr><th>#</th><th>Title</th><th>Issues</th></tr></thead>
+            <tbody>{% for b in top_books %}<tr><td>{{ forloop.counter }}</td><td>{{ b.title }}<div class="small text-muted">{{ b.author }}</div></td><td><strong>{{ b.n }}</strong></td></tr>{% empty %}<tr><td colspan="3" class="empty">No issues yet.</td></tr>{% endfor %}</tbody>
+        </table></div>
+    </div></div>
+    <div class="col-lg-7"><div class="card-p">
+        <div class="card-head"><h2>Recent Transactions</h2><a href="{% url 'cms:library_issues' %}" class="small">All issues</a></div>
+        <div class="table-wrap"><table class="table-p">
+            <thead><tr><th>Book</th><th>Member</th><th>Issued</th><th>Due / Returned</th><th>Status</th></tr></thead>
+            <tbody>{% for i in recent %}<tr><td>{{ i.book.title }}</td><td>{{ i.member.display_name }}</td><td>{{ i.issued_on|date:"d M" }}</td><td>{% if i.returned_on %}{{ i.returned_on|date:"d M" }}{% else %}{{ i.due_on|date:"d M" }}{% endif %}</td><td><span class="st st-{{ i.status|slugify }}">{{ i.status }}</span></td></tr>{% empty %}<tr><td colspan="5" class="empty">No transactions yet.</td></tr>{% endfor %}</tbody>
+        </table></div>
+    </div></div>
+    <div class="col-lg-5 d-flex flex-column gap-3">
+        <div class="card-p" style="height:auto">
+            <div class="card-head"><h2>Due Today</h2></div>
+            <ul class="list-unstyled mb-0">{% for i in due_today %}<li class="py-2 border-bottom"><strong>{{ i.book.title }}</strong><div class="small text-muted">{{ i.member.display_name }} · {{ i.member.get_role_display }}</div></li>{% empty %}<li class="empty">Nothing due today.</li>{% endfor %}</ul>
+        </div>
+        <div class="card-p" style="height:auto">
+            <div class="card-head"><h2>Out of Stock</h2></div>
+            <ul class="list-unstyled mb-0">{% for b in low_stock %}<li class="py-2 border-bottom d-flex justify-content-between gap-2"><span>{{ b.title }}<div class="small text-muted">{{ b.accession_no }} · {{ b.total_copies }} cop{{ b.total_copies|pluralize:"y,ies" }}</div></span><span class="st st-overdue align-self-center">0 left</span></li>{% empty %}<li class="empty">Every title has a copy on the shelf.</li>{% endfor %}</ul>
+        </div>
+    </div>
+</div>
+{% endblock %}
+{% block extra_js %}<script>const D = {{ chart|safe }};
+drawChart("cTrend", "line", D.trend.labels, [{label: "Issued", data: D.trend.issued}, {label: "Returned", data: D.trend.returned}]);
+drawChart("cCat", "doughnut", D.category.labels, [{label: "Copies", data: D.category.data}]);
+drawChart("cDept", "bar", D.dept.labels, [{label: "Books out", data: D.dept.data}]);
+drawChart("cRole", "bar", D.role.labels, [{label: "Books out", data: D.role.data, backgroundColor: "#1f9d55"}], {horizontal: true});</script>{% endblock %}

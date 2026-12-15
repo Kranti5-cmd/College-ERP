@@ -1,0 +1,26 @@
+{% extends "portal/base.html" %}
+{% block title %}My Library{% endblock %}
+{% block page_title %}My Library{% endblock %}
+{% block content %}
+<div class="row g-3 mb-3">
+    <div class="col-6 col-xl-3"><div class="card-p"><div class="stat"><div class="ico blue"><i class="fa-solid fa-book-open-reader"></i></div><div><div class="val">{{ current|length }} / {{ limit }}</div><div class="lbl">Books with me</div></div></div></div></div>
+    <div class="col-6 col-xl-3"><div class="card-p"><div class="stat"><div class="ico"><i class="fa-solid fa-clock"></i></div><div><div class="val">{{ overdue }}</div><div class="lbl">Overdue</div></div></div></div></div>
+    <div class="col-6 col-xl-3"><div class="card-p"><div class="stat"><div class="ico amber"><i class="fa-solid fa-indian-rupee-sign"></i></div><div><div class="val">₹{{ fine_due|floatformat:0 }}</div><div class="lbl">Fine due</div></div></div></div></div>
+    <div class="col-6 col-xl-3"><div class="card-p"><div class="stat"><div class="ico green"><i class="fa-solid fa-book"></i></div><div><div class="val">{{ total_read }}</div><div class="lbl">Books returned</div></div></div></div></div>
+</div>
+<div class="card-p mb-3">
+    <div class="card-head"><h2>Currently borrowed</h2><a href="{% url 'cms:resource_list' 'book' %}" class="small">Browse catalogue</a></div>
+    <div class="table-wrap"><table class="table-p">
+        <thead><tr><th>Book</th><th>Issued</th><th>Due</th><th>Status</th><th>Fine so far</th></tr></thead>
+        <tbody>{% for i in current %}<tr><td>{{ i.book.title }}<div class="small text-muted">{{ i.book.author }}</div></td><td>{{ i.issued_on|date:"d M Y" }}</td><td>{{ i.due_on|date:"d M Y" }}</td><td><span class="st st-{{ i.status|slugify }}">{{ i.status }}</span></td><td>{% if i.current_fine %}₹{{ i.current_fine|floatformat:0 }}{% else %}—{% endif %}</td></tr>{% empty %}<tr><td colspan="5" class="empty">You have no books right now.</td></tr>{% endfor %}</tbody>
+    </table></div>
+    <p class="small text-muted mt-2 mb-0">Return books by the due date — late fine is ₹{{ fine_rate|floatformat:0 }} per day.</p>
+</div>
+<div class="card-p">
+    <div class="card-head"><h2>History</h2></div>
+    <div class="table-wrap"><table class="table-p">
+        <thead><tr><th>Book</th><th>Issued</th><th>Returned</th><th>Fine</th></tr></thead>
+        <tbody>{% for i in history %}<tr><td>{{ i.book.title }}</td><td>{{ i.issued_on|date:"d M Y" }}</td><td>{{ i.returned_on|date:"d M Y" }}</td><td>{% if i.fine %}₹{{ i.fine|floatformat:0 }} {% if i.fine_paid %}<span class="text-success small">Paid</span>{% else %}<span class="text-danger small">Unpaid</span>{% endif %}{% else %}—{% endif %}</td></tr>{% empty %}<tr><td colspan="4" class="empty">No history yet.</td></tr>{% endfor %}</tbody>
+    </table></div>
+</div>
+{% endblock %}

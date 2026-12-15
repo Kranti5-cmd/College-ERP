@@ -1,6 +1,6 @@
 from django.urls import path
 
-from .views import admission, attendance, common, crud, exams, faculty, fees, placement
+from .views import admission, attendance, common, crud, exams, faculty, fees, library, placement
 
 app_name = "cms"
 
@@ -77,4 +77,13 @@ urlpatterns = [
     path("placement/applications/<int:pk>/", placement.application_stage, name="application_stage"),
     path("placement/my-applications/", placement.my_job_applications, name="my_job_applications"),
     path("placement/stats/", placement.placement_stats, name="placement_stats"),
+
+    # 3.8 library
+    path("library/", library.library_dashboard, name="library_dashboard"),
+    path("library/issue/", library.issue_book, name="library_issue"),
+    path("library/issues/", library.issues, name="library_issues"),
+    path("library/issues/<int:pk>/return/", library.return_book, name="library_return"),
+    path("library/issues/<int:pk>/renew/", library.renew_book, name="library_renew"),
+    path("library/issues/<int:pk>/fine-paid/", library.fine_paid, name="library_fine_paid"),
+    path("library/mine/", library.my_library, name="my_library"),
 ]

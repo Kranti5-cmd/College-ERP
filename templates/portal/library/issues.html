@@ -1,0 +1,44 @@
+{% extends "portal/base.html" %}
+{% block title %}Issues & Returns{% endblock %}
+{% block page_title %}Library — Issues & Returns{% endblock %}
+{% block crumb %}<a href="{% url 'cms:library_dashboard' %}">Library</a> · Issues & Returns{% endblock %}
+{% block content %}
+<div class="card-p">
+    <div class="toolbar">
+        <form method="get">
+            <input class="form-control" name="q" value="{{ q }}" placeholder="Book, acc. no., member, roll no.">
+            <select name="status" class="form-select">
+                <option value="">All</option>
+                <option value="issued" {% if status == 'issued' %}selected{% endif %}>Issued (on time)</option>
+                <option value="overdue" {% if status == 'overdue' %}selected{% endif %}>Overdue</option>
+                <option value="returned" {% if status == 'returned' %}selected{% endif %}>Returned</option>
+                <option value="fine" {% if status == 'fine' %}selected{% endif %}>Fine not collected</option>
+            </select>
+            <button class="btn-ghost"><i class="fa-solid fa-filter"></i> Filter</button>
+        </form>
+        {% if can_edit %}<a href="{% url 'cms:library_issue' %}" class="btn-theme"><i class="fa-solid fa-plus"></i> Issue book</a>{% endif %}
+    </div>
+    <div class="table-wrap"><table class="table-p">
+        <thead><tr><th>Book</th><th>Member</th><th>Issued</th><th>Due</th><th>Returned</th><th>Status</th><th>Fine</th>{% if can_edit %}<th></th>{% endif %}</tr></thead>
+        <tbody>{% for i in page %}<tr>
+            <td>{{ i.book.title }}<div class="small text-muted">{{ i.book.accession_no }}</div></td>
+            <td>{{ i.member.display_name }}<div class="small text-muted">{{ i.member.get_role_display }}{% if i.member.student %} · {{ i.member.student.roll_no }}{% endif %}</div></td>
+            <td>{{ i.issued_on|date:"d M Y" }}</td>
+            <td>{{ i.due_on|date:"d M Y" }}</td>
+            <td>{{ i.returned_on|date:"d M Y"|default:"—" }}</td>
+            <td><span class="st st-{{ i.status|slugify }}">{{ i.status }}</span>{% if i.days_overdue %}<div class="small text-muted">{{ i.days_overdue }} day{{ i.days_overdue|pluralize }} late</div>{% endif %}</td>
+            <td>{% if i.current_fine %}₹{{ i.current_fine|floatformat:0 }}{% if i.is_returned %}<div class="small">{% if i.fine_paid %}<span class="text-success">Paid</span>{% else %}<span class="text-danger">Unpaid</span>{% endif %}</div>{% endif %}{% else %}—{% endif %}</td>
+            {% if can_edit %}<td class="actions">
+                {% if not i.is_returned %}
+                <form method="post" action="{% url 'cms:library_return' i.pk %}" class="d-inline">{% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}"><button class="btn-ghost btn-sm-p">Return</button></form>
+                {% if not i.is_overdue %}<form method="post" action="{% url 'cms:library_renew' i.pk %}" class="d-inline">{% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}"><button class="btn-ghost btn-sm-p">Renew</button></form>{% endif %}
+                {% elif i.fine and not i.fine_paid %}
+                <form method="post" action="{% url 'cms:library_fine_paid' i.pk %}" class="d-inline">{% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}"><button class="btn-ghost btn-sm-p">Fine paid</button></form>
+                {% endif %}
+            </td>{% endif %}
+        </tr>{% empty %}<tr><td colspan="8" class="empty">No records.</td></tr>{% endfor %}</tbody>
+    </table></div>
+    {% include "portal/partials/pager.html" %}
+    <p class="small text-muted mt-2 mb-0">Late fine is ₹{{ fine_rate|floatformat:0 }} per day after the due date.</p>
+</div>
+{% endblock %}

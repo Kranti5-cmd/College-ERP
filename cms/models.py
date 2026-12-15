@@ -773,3 +773,106 @@ class PlacementApplication(TimeStamped):
 
     def __str__(self):
         return f"{self.student} → {self.job} ({self.stage})"
+
+
+# --------------------------------------------------------------------------- 3.8 library
+LIBRARY_LOAN_DAYS = 14
+LIBRARY_FINE_PER_DAY = Decimal("2.00")
+LIBRARY_MAX_BOOKS = {"student": 3, "faculty": 6}
+
+
+class Book(TimeStamped):
+    class Category(models.TextChoices):
+        TEXTBOOK = "textbook", "Textbook"
+        REFERENCE = "reference", "Reference"
+        JOURNAL = "journal", "Journal"
+        MAGAZINE = "magazine", "Magazine"
+        FICTION = "fiction", "Fiction / General"
+        COMPETITIVE = "competitive", "Competitive Exams"
+
+    accession_no = models.CharField("Accession no.", max_length=20, unique=True)
+    isbn = models.CharField("ISBN", max_length=20, blank=True)
+    title = models.CharField(max_length=200)
+    author = models.CharField(max_length=150)
+    publisher = models.CharField(max_length=120, blank=True)
+    edition = models.CharField(max_length=30, blank=True)
+    year = models.PositiveSmallIntegerField(null=True, blank=True)
+    category = models.CharField(max_length=15, choices=Category.choices, default=Category.TEXTBOOK, db_index=True)
+    department = models.ForeignKey(Department, null=True, blank=True, on_delete=models.SET_NULL, related_name="books")
+    total_copies = models.PositiveSmallIntegerField(default=1, validators=[MinValueValidator(1)])
+    rack = models.CharField("Rack / shelf", max_length=30, blank=True)
+    price = models.DecimalField(max_digits=8, decimal_places=2, default=Decimal("0"))
+
+    class Meta:
+        ordering = ["title"]
+
+    @property
+    def issued_copies(self):
+        return self.issues.filter(returned_on__isnull=True).count()
+
+    @property
+    def available_copies(self):
+        return max(self.total_copies - self.issued_copies, 0)
+
+    def __str__(self):
+        return f"{self.title} — {self.author}"
+
+
+class BookIssueQuerySet(models.QuerySet):
+    def active(self):
+        return self.filter(returned_on__isnull=True)
+
+    def overdue(self):
+        return self.active().filter(due_on__lt=timezone.localdate())
+
+
+class BookIssue(TimeStamped):
+    book = models.ForeignKey(Book, on_delete=models.PROTECT, related_name="issues")
+    member = models.ForeignKey(User, on_delete=models.CASCADE, related_name="book_issues")
+    issued_on = models.DateField(default=timezone.localdate)
+    due_on = models.DateField()
+    returned_on = models.DateField(null=True, blank=True)
+    fine = models.DecimalField(max_digits=8, decimal_places=2, default=Decimal("0"))
+    fine_paid = models.BooleanField(default=False)
+    issued_by = models.ForeignKey(User, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    remarks = models.CharField(max_length=200, blank=True)
+
+    objects = BookIssueQuerySet.as_manager()
+
+    class Meta:
+        ordering = ["-issued_on", "-id"]
+
+    @property
+    def is_returned(self):
+        return self.returned_on is not None
+
+    @property
+    def days_overdue(self):
+        end = self.returned_on or timezone.localdate()
+        return max((end - self.due_on).days, 0)
+
+    @property
+    def is_overdue(self):
+        return not self.is_returned and self.days_overdue > 0
+
+    @property
+    def current_fine(self):
+        """Fine so far: stored value after return, running total while still out."""
+        if self.is_returned:
+            return self.fine
+        return LIBRARY_FINE_PER_DAY * self.days_overdue
+
+    @property
+    def status(self):
+        if self.is_returned:
+            return "Returned"
+        return "Overdue" if self.is_overdue else "Issued"
+
+    def mark_returned(self, on=None):
+        self.returned_on = on or timezone.localdate()
+        self.fine = LIBRARY_FINE_PER_DAY * self.days_overdue
+        self.fine_paid = self.fine == 0
+        self.save()
+
+    def __str__(self):
+        return f"{self.book.title} → {self.member}"

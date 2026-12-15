@@ -308,6 +308,19 @@ class DriveRes(Resource):
         return qs
 
 
+class BookRes(Resource):
+    slug, model, title, icon = "book", m.Book, "Library — Book Catalogue", "fa-book"
+    module = "library"
+    fields = ["accession_no", "isbn", "title", "author", "publisher", "edition", "year", "category", "department",
+              "total_copies", "rack", "price"]
+    columns = [("Acc. No.", "accession_no"), ("Title", "title"), ("Author", "author"), ("Category", "get_category_display"),
+               ("Dept", "department"), ("Copies", "total_copies"), ("Available", "available_copies"), ("Rack", "rack")]
+    search = ["title", "author", "isbn", "accession_no", "publisher"]
+    filters = ["category", "department"]
+    view_levels = ("view", "own")
+    edit_levels = ()
+
+
 class EventRes(Resource):
     slug, model, title, icon = "event", Event, "Events", "fa-calendar-star"
     module = "website"
@@ -343,7 +356,7 @@ class ContactRes(Resource):
 
 REGISTRY = {r.slug: r() for r in [
     DepartmentRes, CourseRes, BatchRes, SubjectRes, UserRes, FacultyRes, ReviewRes, FeeStructureRes,
-    ScholarshipRes, ExamRes, ScheduleRes, TimetableRes, CompanyRes, DriveRes, EventRes, NoticeRes, FAQRes, ContactRes,
+    ScholarshipRes, ExamRes, ScheduleRes, TimetableRes, CompanyRes, DriveRes, BookRes, EventRes, NoticeRes, FAQRes, ContactRes,
 ]}
 
 
