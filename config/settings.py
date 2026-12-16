@@ -203,10 +203,11 @@ if not DEBUG:
 
     if SECRET_KEY.startswith("dev-insecure") or len(SECRET_KEY) < 40:
         raise ImproperlyConfigured("Set a long random DJANGO_SECRET_KEY in .env before running with DJANGO_DEBUG=False.")
-    SESSION_COOKIE_SECURE = True
-    CSRF_COOKIE_SECURE = True
     SECURE_SSL_REDIRECT = env_bool("DJANGO_SECURE_SSL_REDIRECT", True)
-    SECURE_HSTS_SECONDS = 31536000
+    _cookie_secure = env_bool("DJANGO_COOKIE_SECURE", SECURE_SSL_REDIRECT)
+    SESSION_COOKIE_SECURE = _cookie_secure
+    CSRF_COOKIE_SECURE = _cookie_secure
+    SECURE_HSTS_SECONDS = 31536000 if SECURE_SSL_REDIRECT else 0
     SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 SESSION_COOKIE_HTTPONLY = True
 X_FRAME_OPTIONS = "DENY"
