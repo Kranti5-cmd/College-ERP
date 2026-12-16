@@ -1,0 +1,44 @@
+{% extends "portal/base.html" %}
+{% block title %}Leave &amp; Outpass{% endblock %}
+{% block page_title %}Hostel Leave &amp; Gate Outpasses{% endblock %}
+{% block content %}
+{% include "portal/partials/ward_switch.html" %}
+{% if is_student and alloc %}
+<div class="row g-3 mb-3">
+    <div class="col-lg-6"><div class="card-p">
+        <div class="card-head"><h2>Apply for Hostel Leave</h2></div>
+        <form method="post" enctype="multipart/form-data">{% csrf_token %}
+            {% include "website/partials/form_fields.html" with form=leave_form %}
+            <button name="submit_leave" value="1" class="btn-theme"><i class="fa-solid fa-paper-plane"></i> Submit Leave Request</button>
+        </form>
+    </div></div>
+    <div class="col-lg-6"><div class="card-p">
+        <div class="card-head"><h2>Request Day / Emergency Outpass</h2></div>
+        <form method="post">{% csrf_token %}
+            {% include "website/partials/form_fields.html" with form=outpass_form %}
+            <button name="submit_outpass" value="1" class="btn-ghost"><i class="fa-solid fa-ticket"></i> Request Outpass</button>
+        </form>
+    </div></div>
+</div>
+{% elif is_student and not alloc %}
+<div class="card-p mb-3"><div class="empty"><i class="fa-solid fa-bed"></i>Leave and outpass requests become available once a hostel room is allocated.</div></div>
+{% endif %}
+
+<div class="card-p mb-3">
+    <div class="card-head"><h2>Leave History</h2></div>
+    <div class="table-wrap"><table class="table-p"><thead><tr><th>Req No</th><th>Type</th><th>Dates</th><th>Destination</th><th>Status</th><th>Warden Remarks</th></tr></thead><tbody>
+    {% for l in leaves %}
+    <tr><td><strong>{{ l.request_no }}</strong></td><td>{{ l.get_leave_type_display }}</td><td class="small">{{ l.from_date|date:"d M H:i" }} → {{ l.to_date|date:"d M H:i" }}</td><td>{{ l.destination }}</td><td><span class="st st-{{ l.status }}">{{ l.get_status_display }}</span></td><td class="small">{{ l.warden_remarks|default:"—" }}</td></tr>
+    {% empty %}<tr><td colspan="6" class="empty">No leave requests yet.</td></tr>{% endfor %}
+    </tbody></table></div>
+</div>
+
+<div class="card-p">
+    <div class="card-head"><h2>Gate Outpasses</h2></div>
+    <div class="table-wrap"><table class="table-p"><thead><tr><th>Pass No</th><th>Type</th><th>Destination</th><th>Exit</th><th>Return</th><th>Status</th></tr></thead><tbody>
+    {% for o in outpasses %}
+    <tr><td><strong>{{ o.pass_no }}</strong></td><td>{{ o.get_pass_type_display }}</td><td>{{ o.destination }}</td><td class="small">{{ o.actual_exit_at|date:"d M H:i"|default:"Pending" }}</td><td class="small">{{ o.actual_return_at|date:"d M H:i"|default:"Pending" }}</td><td><span class="st st-{{ o.status }}">{{ o.get_status_display }}</span>{% if o.is_late_return %} <span class="st st-late_return">+{{ o.late_minutes }}m</span>{% endif %}</td></tr>
+    {% empty %}<tr><td colspan="6" class="empty">No outpasses yet.</td></tr>{% endfor %}
+    </tbody></table></div>
+</div>
+{% endblock %}

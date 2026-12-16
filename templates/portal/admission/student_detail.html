@@ -46,5 +46,36 @@
         <div class="card-head"><h2>Backlogs</h2></div>
         {% for b in backlogs %}<div class="border-bottom py-2">{{ b.subject }} <span class="small text-muted">({{ b.exam.name }})</span></div>{% empty %}<div class="empty"><i class="fa-solid fa-circle-check"></i>No backlogs</div>{% endfor %}
     </div></div>
+    {% if hostel_alloc or hostel_fees %}
+    <div class="col-12"><div class="card-p">
+        <div class="card-head">
+            <h2><i class="fa-solid fa-hotel me-2 text-danger"></i>Hostel Fee Details</h2>
+            {% if hostel_alloc %}<span class="st st-{{ hostel_alloc.status }}">{{ hostel_alloc.get_status_display }}</span>{% endif %}
+        </div>
+        {% if hostel_alloc %}
+        <div class="row g-3 mb-3 small">
+            <div class="col-md-3"><strong>Hostel &amp; Room:</strong> {{ hostel_alloc.hostel.name }} · Room {{ hostel_alloc.room.room_number }} ({{ hostel_alloc.room.get_room_type_display }})</div>
+            <div class="col-md-2"><strong>Monthly Fee:</strong> ₹{{ hostel_alloc.monthly_fee|intcomma }}</div>
+            <div class="col-md-2"><strong>Joining Date:</strong> {{ hostel_alloc.joining_date|date:"d M Y" }}</div>
+            <div class="col-md-2"><strong>Next Due Date:</strong> {{ hostel_alloc.next_due_date|date:"d M Y"|default:"—" }}</div>
+            <div class="col-md-3"><strong>Invoiced / Paid / Balance:</strong> ₹{{ hostel_total_invoiced|intcomma }} / ₹{{ hostel_total_paid|intcomma }} / <strong class="text-danger">₹{{ hostel_total_due|intcomma }}</strong></div>
+        </div>
+        {% endif %}
+        <div class="row g-3">
+            <div class="col-lg-7">
+                <h3 class="h6">Hostel Invoices</h3>
+                <div class="table-wrap"><table class="table-p"><thead><tr><th>Fee No</th><th>Billing</th><th>Net</th><th>Paid</th><th>Balance</th><th>Due</th><th>Status</th></tr></thead><tbody>
+                {% for hf in hostel_fees %}<tr><td>{{ hf.fee_no }}</td><td>{{ hf.billing_label }}</td><td>₹{{ hf.net|intcomma }}</td><td>₹{{ hf.paid|intcomma }}</td><td>₹{{ hf.balance|intcomma }}</td><td class="small">{{ hf.due_date|date:"d M Y" }}</td><td><span class="st st-{{ hf.status|slugify }}">{{ hf.status }}</span></td></tr>{% empty %}<tr><td colspan="7" class="empty">No hostel invoices.</td></tr>{% endfor %}
+                </tbody></table></div>
+            </div>
+            <div class="col-lg-5">
+                <h3 class="h6">Hostel Payment History</h3>
+                <div class="table-wrap"><table class="table-p"><thead><tr><th>Receipt</th><th>Amount</th><th>Method</th><th>Date</th><th></th></tr></thead><tbody>
+                {% for p in hostel_payments %}<tr><td>{{ p.receipt_no }}</td><td>₹{{ p.amount|intcomma }}</td><td>{{ p.get_method_display }}</td><td class="small">{{ p.paid_at|date:"d M Y" }}</td><td class="actions"><a href="{% url 'hostel:payment_receipt_pdf' p.pk %}" class="btn-ghost btn-sm-p"><i class="fa-solid fa-file-pdf"></i> PDF</a></td></tr>{% empty %}<tr><td colspan="5" class="empty">No hostel payments yet.</td></tr>{% endfor %}
+                </tbody></table></div>
+            </div>
+        </div>
+    </div></div>
+    {% endif %}
 </div>
 {% endblock %}

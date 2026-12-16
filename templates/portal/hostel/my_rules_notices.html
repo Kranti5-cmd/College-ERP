@@ -1,0 +1,41 @@
+{% extends "portal/base.html" %}
+{% block title %}Rules &amp; Notices{% endblock %}
+{% block page_title %}Hostel Rules, Notices &amp; Disciplinary Status{% endblock %}
+{% block content %}
+{% include "portal/partials/ward_switch.html" %}
+<div class="row g-3 mb-3">
+    <div class="col-lg-6"><div class="card-p">
+        <div class="card-head"><h2>Hostel Notices &amp; Alerts</h2></div>
+        {% for n in notices %}
+        <div class="border-bottom py-2">
+            <strong>{% if n.is_emergency %}<span class="badge bg-danger me-1">EMERGENCY</span>{% endif %}{{ n.title }}</strong>
+            <div class="small text-muted">{{ n.get_category_display }} · {{ n.created_at|date:"d M Y" }}</div>
+            <div class="small mt-1">{{ n.body }}</div>
+        </div>
+        {% empty %}<div class="empty">No active notices.</div>{% endfor %}
+    </div></div>
+
+    <div class="col-lg-6"><div class="card-p">
+        <div class="card-head"><h2>Published Hostel Rules &amp; Regulations</h2></div>
+        {% for r in rules %}
+        <div class="border-bottom py-2">
+            <div class="small text-danger fw-semibold">{{ r.get_category_display }}</div>
+            <strong>{{ r.title }}</strong>
+            <div class="small">{{ r.description }}</div>
+            {% if r.timing_or_limit %}<div class="small text-muted">Timing / Limit: {{ r.timing_or_limit }}</div>{% endif %}
+        </div>
+        {% empty %}<div class="empty">No published rules yet.</div>{% endfor %}
+    </div></div>
+</div>
+
+{% if incidents %}
+<div class="card-p">
+    <div class="card-head"><h2>Disciplinary Records</h2></div>
+    <div class="table-wrap"><table class="table-p"><thead><tr><th>Case No</th><th>Date</th><th>Incident</th><th>Action</th><th>Status</th><th></th></tr></thead><tbody>
+    {% for d in incidents %}
+    <tr><td>{{ d.case_no }}</td><td class="small">{{ d.incident_date|date:"d M Y" }}</td><td class="small">{{ d.incident_description|truncatechars:60 }}</td><td>{{ d.get_action_taken_display }}</td><td><span class="st st-{{ d.resolution_status }}">{{ d.get_resolution_status_display }}</span></td><td class="actions"><a href="{% url 'hostel:disciplinary_detail' d.pk %}" class="btn-ghost btn-sm-p">View / Appeal</a></td></tr>
+    {% endfor %}
+    </tbody></table></div>
+</div>
+{% endif %}
+{% endblock %}

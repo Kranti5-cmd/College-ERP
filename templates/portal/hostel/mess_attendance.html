@@ -1,0 +1,46 @@
+{% extends "portal/base.html" %}
+{% block title %}Meal Attendance{% endblock %}
+{% block page_title %}Student Meal Attendance{% endblock %}
+{% block content %}
+<div class="card-p">
+    <div class="toolbar">
+        <form method="get">
+            <select name="mess" class="form-select" onchange="this.form.submit()">
+                {% for ms in messes %}<option value="{{ ms.pk }}" {% if mess and ms.pk == mess.pk %}selected{% endif %}>{{ ms.name }}</option>{% endfor %}
+            </select>
+            <input type="date" name="date" value="{{ meal_date|date:'Y-m-d' }}" class="form-control" onchange="this.form.submit()">
+            <select name="meal" class="form-select" onchange="this.form.submit()">
+                {% for k, v in meal_types %}<option value="{{ k }}" {% if k == meal_type %}selected{% endif %}>{{ v }}</option>{% endfor %}
+            </select>
+            <button class="btn-ghost">Load</button>
+        </form>
+        <a href="{% url 'hostel:mess_dashboard' %}" class="btn-ghost">Back to Mess</a>
+    </div>
+    {% if mess and rows %}
+    <form method="post">{% csrf_token %}
+        <input type="hidden" name="mess" value="{{ mess.pk }}">
+        <input type="hidden" name="date" value="{{ meal_date|date:'Y-m-d' }}">
+        <input type="hidden" name="meal" value="{{ meal_type }}">
+        <div class="table-wrap"><table class="table-p">
+            <thead><tr><th>Roll No</th><th>Student</th><th>Hostel</th><th>Attended</th><th>Food Preference</th></tr></thead>
+            <tbody>
+            {% for r in rows %}
+            <tr>
+                <td><strong>{{ r.alloc.student.roll_no }}</strong></td>
+                <td>{{ r.alloc.student.user.display_name }}</td>
+                <td>{{ r.alloc.hostel.code }}</td>
+                <td><input type="checkbox" class="form-check-input" name="att_{{ r.alloc.student_id }}" value="1" {% if not r.rec or r.rec.attended %}checked{% endif %}></td>
+                <td>
+                    <select name="pref_{{ r.alloc.student_id }}" class="form-select form-select-sm w-auto">
+                        {% for k, v in prefs %}<option value="{{ k }}" {% if r.rec and r.rec.food_preference == k %}selected{% endif %}>{{ v }}</option>{% endfor %}
+                    </select>
+                </td>
+            </tr>
+            {% endfor %}
+            </tbody>
+        </table></div>
+        <button class="btn-theme mt-3"><i class="fa-solid fa-floppy-disk"></i> Save Meal Attendance</button>
+    </form>
+    {% else %}<div class="empty">No eligible hostel residents found.</div>{% endif %}
+</div>
+{% endblock %}

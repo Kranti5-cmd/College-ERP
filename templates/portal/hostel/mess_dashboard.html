@@ -1,0 +1,67 @@
+{% extends "portal/base.html" %}
+{% load humanize %}
+{% block title %}Mess Management{% endblock %}
+{% block page_title %}Hostel Mess Management{% endblock %}
+{% block content %}
+<div class="row g-3 mb-3">
+    <div class="col-6 col-md-3"><div class="card-p"><div class="stat"><div class="ico"><i class="fa-solid fa-utensils"></i></div><div><div class="val">{{ messes|length }}</div><div class="lbl">Registered Messes</div></div></div></div></div>
+    <div class="col-6 col-md-3"><div class="card-p"><div class="stat"><div class="ico green"><i class="fa-solid fa-plate-wheat"></i></div><div><div class="val">{{ today_meals }}</div><div class="lbl">Meals Served Today</div></div></div></div></div>
+    <div class="col-6 col-md-3"><div class="card-p"><div class="stat"><div class="ico amber"><i class="fa-solid fa-indian-rupee-sign"></i></div><div><div class="val">₹{{ month_expense_total|floatformat:0|intcomma }}</div><div class="lbl">This Month Expenses</div></div></div></div></div>
+    <div class="col-6 col-md-3"><div class="card-p"><div class="stat"><div class="ico blue"><i class="fa-solid fa-star"></i></div><div><div class="val">{{ avg_rating|default:"—" }}{% if avg_rating %}/5{% endif %}</div><div class="lbl">Feedback Rating</div></div></div></div></div>
+</div>
+
+<div class="card-p mb-3">
+    <div class="toolbar">
+        <form method="get">
+            <select name="mess" class="form-select" onchange="this.form.submit()">
+                {% for ms in messes %}<option value="{{ ms.pk }}" {% if active_mess and ms.pk == active_mess.pk %}selected{% endif %}>{{ ms.name }} ({{ ms.code }})</option>{% endfor %}
+            </select>
+        </form>
+        {% if can_edit %}<a href="{% url 'hostel:mess_attendance' %}" class="btn-theme"><i class="fa-solid fa-clipboard-check"></i> Mark Meal Attendance</a>{% endif %}
+    </div>
+    <div class="row g-3">
+        <div class="col-lg-6">
+            <h3 class="h6">Daily Menus</h3>
+            <div class="table-wrap"><table class="table-p"><thead><tr><th>Date</th><th>Breakfast</th><th>Lunch</th><th>Dinner</th></tr></thead><tbody>
+            {% for mn in daily_menus %}<tr><td class="small"><strong>{{ mn.menu_date|date:"d M Y" }}</strong></td><td class="small">{{ mn.breakfast }}</td><td class="small">{{ mn.lunch }}</td><td class="small">{{ mn.dinner }}</td></tr>{% empty %}<tr><td colspan="4" class="empty">No daily menus yet.</td></tr>{% endfor %}
+            </tbody></table></div>
+        </div>
+        <div class="col-lg-6">
+            <h3 class="h6">Weekly Template</h3>
+            <div class="table-wrap"><table class="table-p"><thead><tr><th>Day</th><th>Breakfast</th><th>Lunch</th><th>Dinner</th></tr></thead><tbody>
+            {% for mn in weekly_menus %}<tr><td><strong>{{ mn.get_day_of_week_display }}</strong></td><td class="small">{{ mn.breakfast }}</td><td class="small">{{ mn.lunch }}</td><td class="small">{{ mn.dinner }}</td></tr>{% empty %}<tr><td colspan="4" class="empty">No weekly template yet.</td></tr>{% endfor %}
+            </tbody></table></div>
+        </div>
+    </div>
+</div>
+
+{% if can_edit %}
+<div class="row g-3 mb-3">
+    <div class="col-lg-4"><div class="card-p">
+        <div class="card-head"><h3>Register Mess</h3></div>
+        <form method="post">{% csrf_token %}{% include "website/partials/form_fields.html" with form=mess_form %}<button name="save_mess" value="1" class="btn-theme btn-sm-p">Save Mess</button></form>
+    </div></div>
+    <div class="col-lg-4"><div class="card-p">
+        <div class="card-head"><h3>Update Daily / Weekly Menu</h3></div>
+        <form method="post">{% csrf_token %}{% include "website/partials/form_fields.html" with form=menu_form %}<button name="save_menu" value="1" class="btn-theme btn-sm-p">Save Menu</button></form>
+    </div></div>
+    <div class="col-lg-4"><div class="card-p">
+        <div class="card-head"><h3>Record Mess Expense</h3></div>
+        <form method="post">{% csrf_token %}{% include "website/partials/form_fields.html" with form=expense_form %}<button name="save_expense" value="1" class="btn-theme btn-sm-p">Save Expense</button></form>
+    </div></div>
+</div>
+{% endif %}
+
+<div class="row g-3">
+    <div class="col-lg-6"><div class="card-p">
+        <div class="card-head"><h3>Recent Expenses</h3></div>
+        <div class="table-wrap"><table class="table-p"><thead><tr><th>Date</th><th>Category</th><th>Description</th><th>Amount</th></tr></thead><tbody>
+        {% for e in expenses %}<tr><td class="small">{{ e.date|date:"d M Y" }}</td><td>{{ e.get_category_display }}</td><td class="small">{{ e.description }}</td><td>₹{{ e.amount|intcomma }}</td></tr>{% empty %}<tr><td colspan="4" class="empty">No expenses recorded.</td></tr>{% endfor %}
+        </tbody></table></div>
+    </div></div>
+    <div class="col-lg-6"><div class="card-p">
+        <div class="card-head"><h3>Student Feedback</h3></div>
+        {% for fb in feedbacks %}<div class="border-bottom py-2"><div class="d-flex justify-content-between"><strong>{{ fb.student.roll_no }} · {{ fb.get_meal_type_display }}</strong><span class="badge bg-warning text-dark">{{ fb.rating }}/5</span></div><div class="small text-muted">{{ fb.comment|default:"—" }}</div></div>{% empty %}<div class="empty">No feedback yet.</div>{% endfor %}
+    </div></div>
+</div>
+{% endblock %}

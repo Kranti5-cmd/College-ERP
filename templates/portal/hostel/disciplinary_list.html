@@ -1,0 +1,34 @@
+{% extends "portal/base.html" %}
+{% load humanize %}
+{% block title %}Disciplinary Records{% endblock %}
+{% block page_title %}Hostel Disciplinary Records{% endblock %}
+{% block content %}
+<div class="card-p">
+    <div class="toolbar">
+        <form method="get">
+            <input name="q" value="{{ q }}" class="form-control" placeholder="Case no / roll no / description…">
+            <select name="status" class="form-select" onchange="this.form.submit()"><option value="">All Statuses</option>{% for k, v in statuses %}<option value="{{ k }}" {% if k == status %}selected{% endif %}>{{ v }}</option>{% endfor %}</select>
+            <button class="btn-ghost">Filter</button>
+        </form>
+        {% if can_edit %}<a href="{% url 'hostel:disciplinary_add' %}" class="btn-theme"><i class="fa-solid fa-plus"></i> Record Incident</a>{% endif %}
+    </div>
+    <div class="table-wrap"><table class="table-p">
+        <thead><tr><th>Case No</th><th>Student</th><th>Incident Date</th><th>Rule</th><th>Action Taken</th><th>Parent Notified</th><th>Status</th><th></th></tr></thead>
+        <tbody>
+        {% for d in page %}
+        <tr>
+            <td><strong>{{ d.case_no }}</strong></td>
+            <td>{{ d.student.user.display_name }}<div class="small text-muted">{{ d.student.roll_no }} · {{ d.hostel.code|default:"—" }}</div></td>
+            <td class="small">{{ d.incident_date|date:"d M Y" }}</td>
+            <td class="small">{{ d.rule.title|default:"General" }}</td>
+            <td>{{ d.get_action_taken_display }}{% if d.fine_amount %} (₹{{ d.fine_amount|intcomma }}){% endif %}</td>
+            <td>{% if d.parent_notified %}<span class="st st-True">Yes</span>{% else %}<span class="st st-False">No</span>{% endif %}</td>
+            <td><span class="st st-{{ d.resolution_status }}">{{ d.get_resolution_status_display }}</span></td>
+            <td class="actions"><a href="{% url 'hostel:disciplinary_detail' d.pk %}" class="btn-ghost btn-sm-p">View / Review</a></td>
+        </tr>
+        {% empty %}<tr><td colspan="8" class="empty">No disciplinary records found.</td></tr>{% endfor %}
+        </tbody>
+    </table></div>
+    {% include "portal/partials/pager.html" %}
+</div>
+{% endblock %}

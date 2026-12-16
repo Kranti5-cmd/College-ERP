@@ -1,0 +1,16 @@
+{% extends "portal/base.html" %}
+{% block title %}{{ title }}{% endblock %}
+{% block page_title %}{{ title }}{% endblock %}
+{% block crumb %}<a href="{% url back_url %}">Back</a> / {{ title }}{% endblock %}
+{% block content %}
+<div class="card-p" style="max-width:920px">
+    <form method="post" enctype="multipart/form-data" novalidate>
+        {% csrf_token %}
+        {% include "website/partials/form_fields.html" %}
+        <div class="d-flex gap-2 mt-3">
+            <button class="btn-theme" type="submit"><i class="fa-solid fa-floppy-disk"></i> Save</button>
+            <a href="{% url back_url %}" class="btn-ghost">Cancel</a>
+        </div>
+    </form>
+</div>
+{% endblock %}

@@ -12,13 +12,19 @@ from accounts.models import Role
 
 FULL = "full"
 
-MODULES = ["admission", "faculty", "attendance", "fees", "exams", "placement", "reports", "masters", "users", "website", "audit"]
+MODULES = [
+    "admission", "faculty", "attendance", "fees", "exams", "placement",
+    "hostel", "hostel_attendance", "hostel_leave", "hostel_mess", "hostel_visitor", "hostel_complaint", "hostel_fees",
+    "reports", "masters", "users", "website", "audit",
+]
 
 ACCESS = {
     Role.SUPERADMIN: {m: FULL for m in MODULES},
     Role.PRINCIPAL: {
         "admission": "approve", "faculty": "approve", "attendance": "view", "fees": "view",
         "exams": "view", "placement": "view", "reports": FULL, "masters": "view", "website": FULL, "audit": "view",
+        "hostel": "view", "hostel_attendance": "view", "hostel_leave": "view", "hostel_mess": "view",
+        "hostel_visitor": "view", "hostel_complaint": "view", "hostel_fees": "view",
     },
     Role.HOD: {
         "admission": "view", "faculty": "dept", "attendance": "dept", "exams": "dept",
@@ -26,11 +32,40 @@ ACCESS = {
     },
     Role.ADMISSION: {"admission": FULL, "reports": "admission"},
     Role.FACULTY: {"faculty": "own", "attendance": "mark", "exams": "marks"},
-    Role.ACCOUNTANT: {"fees": FULL, "reports": "fees", "faculty": "payroll"},
+    Role.ACCOUNTANT: {"fees": FULL, "reports": "fees", "faculty": "payroll", "hostel_fees": FULL, "hostel": "view"},
     Role.EXAM: {"exams": FULL, "reports": "exams"},
     Role.PLACEMENT: {"placement": FULL, "reports": "placement"},
-    Role.STUDENT: {"admission": "apply", "attendance": "own", "fees": "pay", "exams": "own", "placement": "register"},
-    Role.PARENT: {"attendance": "ward", "fees": "pay", "exams": "ward"},
+    Role.HOSTEL_ADMIN: {
+        "hostel": FULL, "hostel_attendance": FULL, "hostel_leave": FULL, "hostel_mess": FULL,
+        "hostel_visitor": FULL, "hostel_complaint": FULL, "hostel_fees": FULL, "reports": "hostel",
+    },
+    Role.CHIEF_WARDEN: {
+        "hostel": FULL, "hostel_attendance": FULL, "hostel_leave": FULL, "hostel_mess": "view",
+        "hostel_visitor": FULL, "hostel_complaint": FULL, "hostel_fees": "view", "reports": "hostel",
+    },
+    Role.WARDEN: {
+        "hostel": "warden", "hostel_attendance": "warden", "hostel_leave": "warden", "hostel_mess": "view",
+        "hostel_visitor": "warden", "hostel_complaint": "warden", "hostel_fees": "view",
+    },
+    Role.SECURITY: {
+        "hostel": "ops", "hostel_leave": "gate", "hostel_visitor": FULL,
+    },
+    Role.MESS_MANAGER: {
+        "hostel": "ops", "hostel_mess": FULL, "hostel_complaint": "mess",
+    },
+    Role.MAINTENANCE: {
+        "hostel": "ops", "hostel_complaint": "staff",
+    },
+    Role.STUDENT: {
+        "admission": "apply", "attendance": "own", "fees": "pay", "exams": "own", "placement": "register",
+        "hostel": "own", "hostel_attendance": "own", "hostel_leave": "own", "hostel_mess": "own",
+        "hostel_visitor": "own", "hostel_complaint": "own", "hostel_fees": "own",
+    },
+    Role.PARENT: {
+        "attendance": "ward", "fees": "pay", "exams": "ward",
+        "hostel": "ward", "hostel_attendance": "ward", "hostel_leave": "ward", "hostel_mess": "ward",
+        "hostel_visitor": "ward", "hostel_fees": "ward",
+    },
     Role.RECRUITER: {"placement": "jobs"},
 }
 
@@ -123,6 +158,35 @@ MENU = [
     ("Placement", "Drives", "fa-bus", "cms:resource_list:drive", "placement", (FULL, "view", "jobs")),
     ("Placement", "Statistics", "fa-chart-pie", "cms:placement_stats", "placement", (FULL, "view")),
 
+    ("Hostel Management", "Hostel Dashboard", "fa-hotel", "hostel:dashboard", "hostel", (FULL, "view", "warden")),
+    ("Hostel Management", "Hostels & Rooms", "fa-bed", "hostel:hostel_list", "hostel", (FULL, "view", "warden")),
+    ("Hostel Management", "Hostel Applications", "fa-file-signature", "hostel:application_list", "hostel", (FULL, "view", "warden")),
+    ("Hostel Management", "Room Allocations", "fa-key", "hostel:allocation_list", "hostel", (FULL, "view", "warden")),
+    ("Hostel Management", "Hostel Attendance", "fa-clipboard-user", "hostel:attendance_take", "hostel_attendance", (FULL, "view", "warden")),
+    ("Hostel Management", "Leave & Outpass", "fa-person-walking-luggage", "hostel:leave_list", "hostel_leave", (FULL, "view", "warden", "gate")),
+    ("Hostel Management", "Gate Verification", "fa-shield-halved", "hostel:gate_desk", "hostel_leave", (FULL, "warden", "gate")),
+    ("Hostel Management", "Visitors", "fa-id-card-clip", "hostel:visitor_list", "hostel_visitor", (FULL, "view", "warden")),
+    ("Hostel Management", "Mess Management", "fa-utensils", "hostel:mess_dashboard", "hostel_mess", (FULL, "view")),
+    ("Hostel Management", "Complaints & Maint.", "fa-screwdriver-wrench", "hostel:complaint_list", "hostel_complaint", (FULL, "view", "warden", "mess", "staff")),
+    ("Hostel Management", "Hostel Staff & Duty", "fa-people-group", "hostel:staff_list", "hostel", (FULL, "view", "warden")),
+    ("Hostel Management", "Hostel Room Fee Setup", "fa-sliders", "hostel:room_fee_setup", "hostel_fees", (FULL, "view")),
+    ("Hostel Management", "Hostel Finance & Revenue", "fa-chart-line", "hostel:finance_dashboard", "hostel_fees", (FULL, "view")),
+    ("Hostel Management", "Hostel Fees", "fa-indian-rupee-sign", "hostel:fee_list", "hostel_fees", (FULL, "view")),
+    ("Hostel Management", "Rules & Regulations", "fa-scale-balanced", "hostel:rule_list", "hostel", (FULL, "view", "warden", "ops")),
+    ("Hostel Management", "Disciplinary", "fa-gavel", "hostel:disciplinary_list", "hostel", (FULL, "view", "warden")),
+    ("Hostel Management", "Hostel Notices", "fa-bullhorn", "hostel:notice_list", "hostel", (FULL, "view", "warden", "ops")),
+    ("Hostel Management", "Hostel Reports", "fa-file-export", "hostel:reports", "hostel", (FULL, "view", "warden")),
+
+    ("My Hostel", "Hostel Portal", "fa-hotel", "hostel:my_hostel", "hostel", ("own", "ward")),
+    ("My Hostel", "Apply for Hostel", "fa-file-signature", "hostel:apply", "hostel", ("own",)),
+    ("My Hostel", "My Hostel Attendance", "fa-calendar-check", "hostel:my_attendance", "hostel_attendance", ("own", "ward")),
+    ("My Hostel", "Leave & Outpass", "fa-person-walking-luggage", "hostel:my_leaves", "hostel_leave", ("own", "ward")),
+    ("My Hostel", "Mess & Meals", "fa-utensils", "hostel:my_mess", "hostel_mess", ("own", "ward")),
+    ("My Hostel", "Hostel Complaints", "fa-screwdriver-wrench", "hostel:my_complaints", "hostel_complaint", ("own",)),
+    ("My Hostel", "Hostel Fees", "fa-wallet", "hostel:my_fees", "hostel_fees", ("own", "ward")),
+    ("My Hostel", "My Visitors", "fa-id-card-clip", "hostel:my_visitors", "hostel_visitor", ("own", "ward")),
+    ("My Hostel", "Rules & Notices", "fa-book-open", "hostel:my_rules_notices", "hostel", ("own", "ward")),
+
     ("Administration", "Users", "fa-users-gear", "cms:resource_list:user", "users", (FULL,)),
     ("Administration", "Departments", "fa-building-columns", "cms:resource_list:department", "masters", (FULL, "view")),
     ("Administration", "Courses", "fa-graduation-cap", "cms:resource_list:course", "masters", (FULL, "view", "dept")),
@@ -153,6 +217,9 @@ def menu_for(user, current_path=""):
                 href = reverse("cms:resource_list", args=[url.rsplit(":", 1)[1]])
             else:
                 href = reverse(url)
-            is_active = current_path == href or (href != reverse("cms:dashboard") and current_path.startswith(href))
+            is_active = current_path == href or (
+                href not in (reverse("cms:dashboard"), reverse("hostel:dashboard"), reverse("hostel:my_hostel"))
+                and current_path.startswith(href)
+            )
             groups.setdefault(group, []).append({"label": label, "icon": icon, "href": href, "active": is_active})
     return list(groups.items())

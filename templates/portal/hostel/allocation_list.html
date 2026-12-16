@@ -1,0 +1,68 @@
+{% extends "portal/base.html" %}
+{% load humanize %}
+{% block title %}Room Allocations{% endblock %}
+{% block page_title %}Hostel Allocations &amp; Check-In / Out{% endblock %}
+{% block content %}
+{% if change_requests %}
+<div class="card-p mb-3">
+    <div class="card-head"><h2>Pending Room Change / Transfer / Renewal Requests ({{ change_requests|length }})</h2></div>
+    <div class="table-wrap"><table class="table-p"><thead><tr><th>Student</th><th>Type</th><th>Current Room</th><th>Target</th><th>Reason</th><th></th></tr></thead><tbody>
+    {% for cr in change_requests %}
+    <tr>
+        <td>{{ cr.student.user.display_name }} ({{ cr.student.roll_no }})</td>
+        <td>{{ cr.get_request_type_display }}</td>
+        <td>{{ cr.current_allocation.bed.bed_code }}</td>
+        <td>{{ cr.target_hostel.code|default:"Same" }} {{ cr.get_target_room_type_display }}</td>
+        <td class="small">{{ cr.reason|truncatechars:60 }}</td>
+        <td class="actions">{% if can_edit %}<a href="{% url 'hostel:change_request_handle' cr.pk %}" class="btn-theme btn-sm-p">Process</a>{% endif %}</td>
+    </tr>
+    {% endfor %}
+    </tbody></table></div>
+</div>
+{% endif %}
+
+<div class="card-p">
+    <div class="toolbar">
+        <form method="get">
+            <input name="q" value="{{ q }}" class="form-control" placeholder="Adm no / Roll no / Room…">
+            <select name="hostel" class="form-select" onchange="this.form.submit()">
+                <option value="">All Hostels</option>
+                {% for h in hostels %}<option value="{{ h.pk }}" {% if h.pk|stringformat:"s" == hostel_id %}selected{% endif %}>{{ h.name }}</option>{% endfor %}
+            </select>
+            <select name="status" class="form-select" onchange="this.form.submit()">
+                <option value="">All Statuses</option>
+                {% for k, v in statuses %}<option value="{{ k }}" {% if k == status %}selected{% endif %}>{{ v }}</option>{% endfor %}
+            </select>
+            <button class="btn-ghost">Filter</button>
+        </form>
+        {% if can_edit %}<a href="{% url 'hostel:allocate_direct' %}" class="btn-theme"><i class="fa-solid fa-plus"></i> Allocate Bed</a>{% endif %}
+    </div>
+    <div class="table-wrap"><table class="table-p">
+        <thead><tr><th>Adm No</th><th>Student</th><th>Hostel / Room / Bed</th><th>Type</th><th>Year</th><th>Rent</th><th>Status</th>{% if can_edit %}<th class="actions">Actions</th>{% endif %}</tr></thead>
+        <tbody>
+        {% for a in page %}
+        <tr>
+            <td><strong>{{ a.admission_no }}</strong></td>
+            <td>{{ a.student.user.display_name }}<div class="small text-muted">{{ a.student.roll_no }}</div></td>
+            <td>{{ a.hostel.code }} · Room {{ a.room.room_number }} · Bed {{ a.bed.bed_number }}</td>
+            <td>{{ a.get_allocation_type_display }}</td>
+            <td>{{ a.academic_year }}</td>
+            <td>₹{{ a.monthly_rent|intcomma }}</td>
+            <td><span class="st st-{{ a.status }}">{{ a.get_status_display }}</span></td>
+            {% if can_edit %}
+            <td class="actions">
+                {% if a.status == 'allocated' %}
+                <form method="post" action="{% url 'hostel:allocation_action' a.pk 'checkin' %}" class="d-inline">{% csrf_token %}<button class="btn-theme btn-ok btn-sm-p">Check In</button></form>
+                {% endif %}
+                {% if a.is_active %}
+                <form method="post" action="{% url 'hostel:allocation_action' a.pk 'checkout' %}" class="d-inline">{% csrf_token %}<input type="hidden" name="prorate" value="1"><button class="btn-ghost btn-danger-p btn-sm-p" data-confirm="Check out {{ a.student.roll_no }} and release bed {{ a.bed.bed_code }} (with proration if applicable)?">Check Out</button></form>
+                {% endif %}
+            </td>
+            {% endif %}
+        </tr>
+        {% empty %}<tr><td colspan="8" class="empty"><i class="fa-solid fa-key"></i>No allocations found.</td></tr>{% endfor %}
+        </tbody>
+    </table></div>
+    {% include "portal/partials/pager.html" %}
+</div>
+{% endblock %}

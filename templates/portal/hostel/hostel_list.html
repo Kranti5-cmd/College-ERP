@@ -1,0 +1,43 @@
+{% extends "portal/base.html" %}
+{% block title %}Hostels &amp; Rooms{% endblock %}
+{% block page_title %}Hostels &amp; Master Setup{% endblock %}
+{% block content %}
+<div class="card-p">
+    <div class="toolbar">
+        <form method="get">
+            <input name="q" value="{{ q }}" class="form-control" placeholder="Search hostel name/code…">
+            <select name="type" class="form-select" onchange="this.form.submit()">
+                <option value="">All Types</option>
+                {% for k, v in types %}<option value="{{ k }}" {% if k == htype %}selected{% endif %}>{{ v }}</option>{% endfor %}
+            </select>
+            <button class="btn-ghost"><i class="fa-solid fa-filter"></i> Filter</button>
+        </form>
+        <div class="d-flex gap-2">
+            {% if can_manage_rooms %}<a href="{% url 'hostel:room_add' %}" class="btn-ghost"><i class="fa-solid fa-door-open"></i> Add Room</a>{% endif %}
+            {% if can_edit %}<a href="{% url 'hostel:hostel_add' %}" class="btn-theme"><i class="fa-solid fa-plus"></i> Register Hostel</a>{% endif %}
+        </div>
+    </div>
+    <div class="table-wrap">
+        <table class="table-p">
+            <thead><tr><th>Code</th><th>Hostel Name</th><th>Type</th><th>Warden</th><th>Rooms</th><th>Beds (Occ / Avail / Total)</th><th>Status</th><th class="actions">Actions</th></tr></thead>
+            <tbody>
+            {% for h in hostels %}
+            <tr>
+                <td><strong>{{ h.code }}</strong></td>
+                <td><a href="{% url 'hostel:hostel_detail' h.pk %}"><strong>{{ h.name }}</strong></a></td>
+                <td>{{ h.get_hostel_type_display }}</td>
+                <td>{{ h.warden.display_name|default:"—" }}</td>
+                <td>{{ h.total_rooms }}</td>
+                <td><strong>{{ h.occupied_beds }}</strong> / <span class="text-success">{{ h.available_beds }}</span> / {{ h.total_beds }}</td>
+                <td>{% if h.is_active %}<span class="st st-True">Active</span>{% else %}<span class="st st-False">Inactive</span>{% endif %}</td>
+                <td class="actions">
+                    <a href="{% url 'hostel:hostel_detail' h.pk %}" class="btn-ghost btn-sm-p">Manage Rooms</a>
+                    {% if can_edit %}<a href="{% url 'hostel:hostel_edit' h.pk %}" class="btn-ghost btn-sm-p"><i class="fa-solid fa-pen"></i></a>{% endif %}
+                </td>
+            </tr>
+            {% empty %}<tr><td colspan="8" class="empty"><i class="fa-solid fa-hotel"></i>No hostels registered yet.</td></tr>{% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

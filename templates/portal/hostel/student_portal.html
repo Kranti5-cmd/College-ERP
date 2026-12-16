@@ -1,0 +1,85 @@
+{% extends "portal/base.html" %}
+{% load humanize %}
+{% block title %}Hostel Portal{% endblock %}
+{% block page_title %}{% if is_parent %}Ward Hostel Overview{% else %}My Hostel Portal{% endif %}{% endblock %}
+{% block crumb %}{% if student %}{{ student.user.display_name }} · {{ student.roll_no }}{% endif %}{% endblock %}
+{% block content %}
+{% include "portal/partials/ward_switch.html" %}
+{% if not student %}
+<div class="card-p"><div class="empty"><i class="fa-solid fa-hotel"></i>No student record linked yet.</div></div>
+{% else %}
+<div class="card-p mb-3">
+    <div class="card-head">
+        <h2>Allocation &amp; Room Details</h2>
+        <div class="d-flex gap-2">
+            {% if not is_parent and not alloc %}<a href="{% url 'hostel:apply' %}" class="btn-theme btn-sm-p"><i class="fa-solid fa-plus"></i> Apply for Hostel</a>{% endif %}
+            {% if not is_parent and alloc %}<a href="{% url 'hostel:request_change' %}" class="btn-ghost btn-sm-p"><i class="fa-solid fa-right-left"></i> Room Change / Renewal</a>{% endif %}
+        </div>
+    </div>
+    {% if alloc %}
+    <div class="row g-3">
+        <div class="col-md-4"><div class="small text-muted">Hostel</div><strong>{{ alloc.hostel.name }} ({{ alloc.hostel.code }})</strong><div class="small">{{ alloc.hostel.get_hostel_type_display }}</div></div>
+        <div class="col-md-4"><div class="small text-muted">Location</div><strong>{{ alloc.room.block.name }} · {{ alloc.room.floor.label }}</strong><div class="small">Room {{ alloc.room.room_number }} · Bed {{ alloc.bed.bed_number }} ({{ alloc.room.get_room_type_display }})</div></div>
+        <div class="col-md-4"><div class="small text-muted">Admission No &amp; Status</div><strong>{{ alloc.admission_no }}</strong> <div><span class="st st-{{ alloc.status }}">{{ alloc.get_status_display }}</span></div></div>
+        <div class="col-6 col-md-3"><div class="stat"><div class="ico green"><i class="fa-solid fa-calendar-check"></i></div><div><div class="val">{{ att_pct|default:"—" }}{% if att_pct is not None %}%{% endif %}</div><div class="lbl">Hostel Attendance ({{ att_total }})</div></div></div></div>
+        <div class="col-6 col-md-3"><div class="stat"><div class="ico"><i class="fa-solid fa-indian-rupee-sign"></i></div><div><div class="val">₹{{ fee_due|floatformat:0|intcomma }}</div><div class="lbl">Pending Hostel Fees</div></div></div></div>
+        <div class="col-md-6">
+            <div class="small text-muted mb-1">Assigned Warden &amp; Emergency Contact</div>
+            {% for w in warden_staff %}
+            <div class="small"><strong>{{ w.full_name }}</strong> ({{ w.get_staff_role_display }}) · {{ w.phone }} {% if w.email %}· {{ w.email }}{% endif %}</div>
+            {% empty %}
+            <div class="small">{% if alloc.hostel.warden %}<strong>{{ alloc.hostel.warden.display_name }}</strong> · {{ alloc.hostel.contact_phone|default:"Contact office" }}{% else %}Hostel Office: {{ alloc.hostel.contact_phone|default:"—" }}{% endif %}</div>
+            {% endfor %}
+        </div>
+    </div>
+    {% else %}
+    <div class="empty"><i class="fa-solid fa-bed"></i>No active hostel bed allocated yet.</div>
+    {% endif %}
+</div>
+
+<div class="row g-3 mb-3">
+    <div class="col-lg-6"><div class="card-p">
+        <div class="card-head"><h3>Today's Mess Menu</h3><a href="{% url 'hostel:my_mess' %}?ward={{ student.pk }}" class="small">Full Menu</a></div>
+        {% if today_menu %}
+        <div class="small">
+            <p class="mb-1"><strong>Breakfast ({{ mess.breakfast_time }}):</strong> {{ today_menu.breakfast }}</p>
+            <p class="mb-1"><strong>Lunch ({{ mess.lunch_time }}):</strong> {{ today_menu.lunch }}</p>
+            <p class="mb-1"><strong>Snacks ({{ mess.snacks_time }}):</strong> {{ today_menu.evening_snacks|default:"—" }}</p>
+            <p class="mb-0"><strong>Dinner ({{ mess.dinner_time }}):</strong> {{ today_menu.dinner }}</p>
+        </div>
+        {% else %}<div class="empty"><i class="fa-solid fa-utensils"></i>No mess menu published for today.</div>{% endif %}
+    </div></div>
+    <div class="col-lg-6"><div class="card-p">
+        <div class="card-head"><h3>Quick Hostel Links</h3><span class="small text-muted">{{ rules_count }} published rules</span></div>
+        <div class="d-flex flex-wrap gap-2">
+            <a href="{% url 'hostel:my_attendance' %}?ward={{ student.pk }}" class="btn-ghost btn-sm-p"><i class="fa-solid fa-calendar-check"></i> Attendance</a>
+            <a href="{% url 'hostel:my_leaves' %}?ward={{ student.pk }}" class="btn-ghost btn-sm-p"><i class="fa-solid fa-person-walking-luggage"></i> Leave &amp; Outpass</a>
+            <a href="{% url 'hostel:my_fees' %}?ward={{ student.pk }}" class="btn-theme btn-sm-p"><i class="fa-solid fa-wallet"></i> Hostel Fees</a>
+            {% if not is_parent %}<a href="{% url 'hostel:my_complaints' %}" class="btn-ghost btn-sm-p"><i class="fa-solid fa-screwdriver-wrench"></i> Complaints</a>{% endif %}
+            <a href="{% url 'hostel:my_visitors' %}?ward={{ student.pk }}" class="btn-ghost btn-sm-p"><i class="fa-solid fa-id-card-clip"></i> Visitors</a>
+            <a href="{% url 'hostel:my_rules_notices' %}?ward={{ student.pk }}" class="btn-ghost btn-sm-p"><i class="fa-solid fa-book-open"></i> Rules &amp; Notices</a>
+        </div>
+    </div></div>
+</div>
+
+<div class="row g-3">
+    <div class="col-lg-6"><div class="card-p">
+        <div class="card-head"><h3>Recent Leave Requests</h3><a href="{% url 'hostel:my_leaves' %}?ward={{ student.pk }}" class="small">View all</a></div>
+        {% for l in recent_leaves %}<div class="d-flex justify-content-between border-bottom py-2"><div><strong>{{ l.request_no }}</strong> · {{ l.get_leave_type_display }}<div class="small text-muted">{{ l.from_date|date:"d M H:i" }} → {{ l.to_date|date:"d M H:i" }}</div></div><span class="st st-{{ l.status }}">{{ l.get_status_display }}</span></div>{% empty %}<div class="empty">No leave requests.</div>{% endfor %}
+    </div></div>
+    <div class="col-lg-6"><div class="card-p">
+        <div class="card-head"><h3>Hostel Notices</h3><a href="{% url 'hostel:my_rules_notices' %}?ward={{ student.pk }}" class="small">All notices &amp; rules</a></div>
+        {% for n in notices %}<div class="border-bottom py-2"><strong>{% if n.is_emergency %}<span class="badge bg-danger me-1">URGENT</span>{% endif %}{{ n.title }}</strong><div class="small text-muted">{{ n.created_at|date:"d M Y" }} · {{ n.get_category_display }}</div></div>{% empty %}<div class="empty">No notices.</div>{% endfor %}
+    </div></div>
+</div>
+
+{% if applications %}
+<div class="card-p mt-3">
+    <div class="card-head"><h3>Hostel Applications</h3></div>
+    <div class="table-wrap"><table class="table-p"><thead><tr><th>App No</th><th>Year</th><th>Preferred Hostel</th><th>Room Type</th><th>Status</th></tr></thead><tbody>
+    {% for a in applications %}<tr><td>{{ a.application_no }}</td><td>{{ a.academic_year }}</td><td>{{ a.preferred_hostel|default:"Any" }}</td><td>{{ a.get_preferred_room_type_display }}</td><td><span class="st st-{{ a.status }}">{{ a.get_status_display }}</span></td></tr>{% endfor %}
+    </tbody></table></div>
+</div>
+{% endif %}
+{% endif %}
+{% endblock %}

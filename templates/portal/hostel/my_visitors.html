@@ -1,0 +1,16 @@
+{% extends "portal/base.html" %}
+{% block title %}My Visitors{% endblock %}
+{% block page_title %}Hostel Visitor History{% endblock %}
+{% block content %}
+{% include "portal/partials/ward_switch.html" %}
+<div class="card-p">
+    <div class="table-wrap"><table class="table-p">
+        <thead><tr><th>Pass No</th><th>Visitor</th><th>Relationship</th><th>Purpose</th><th>Entry</th><th>Exit</th><th>Status</th></tr></thead>
+        <tbody>
+        {% for v in visitors %}
+        <tr><td><strong>{{ v.visitor_pass_no }}</strong></td><td>{{ v.visitor_name }}</td><td>{{ v.relationship }}</td><td>{{ v.purpose }}</td><td class="small">{{ v.entry_at|date:"d M Y H:i"|default:"—" }}</td><td class="small">{{ v.exit_at|date:"d M Y H:i"|default:"—" }}</td><td><span class="st st-{{ v.approval_status }}">{{ v.get_approval_status_display }}</span></td></tr>
+        {% empty %}<tr><td colspan="7" class="empty">No visitors recorded.</td></tr>{% endfor %}
+        </tbody>
+    </table></div>
+</div>
+{% endblock %}

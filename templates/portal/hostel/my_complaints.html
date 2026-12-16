@@ -1,0 +1,38 @@
+{% extends "portal/base.html" %}
+{% block title %}Hostel Complaints{% endblock %}
+{% block page_title %}My Hostel Complaints{% endblock %}
+{% block content %}
+<div class="row g-3">
+    <div class="col-lg-5"><div class="card-p">
+        <div class="card-head"><h2>Submit New Complaint</h2></div>
+        {% if alloc %}
+        <form method="post" enctype="multipart/form-data">{% csrf_token %}
+            {% include "website/partials/form_fields.html" %}
+            <button class="btn-theme"><i class="fa-solid fa-paper-plane"></i> Submit Complaint</button>
+        </form>
+        {% else %}<div class="empty">Active hostel allocation required to submit a complaint.</div>{% endif %}
+    </div></div>
+    <div class="col-lg-7"><div class="card-p">
+        <div class="card-head"><h2>Complaint History</h2></div>
+        {% for c in complaints %}
+        <div class="border rounded p-3 mb-2">
+            <div class="d-flex justify-content-between align-items-center">
+                <strong>{{ c.ticket_no }} — {{ c.subject }}</strong>
+                <span class="st st-{{ c.status }}">{{ c.get_status_display }}</span>
+            </div>
+            <div class="small text-muted mt-1">{{ c.get_category_display }} · Priority: {{ c.get_priority_display }} · {{ c.created_at|date:"d M Y" }}</div>
+            <div class="small mt-1">{{ c.description }}</div>
+            {% if c.resolution_notes %}<div class="small text-success mt-1"><strong>Resolution:</strong> {{ c.resolution_notes }}</div>{% endif %}
+            {% if c.status == 'resolved' and not c.student_rating %}
+            <form method="post" class="d-flex flex-wrap gap-2 mt-2 align-items-center">{% csrf_token %}
+                <input type="hidden" name="feedback_id" value="{{ c.pk }}">
+                <select name="rating" class="form-select form-select-sm w-auto"><option value="5">5 ★</option><option value="4">4 ★</option><option value="3">3 ★</option><option value="2">2 ★</option><option value="1">1 ★</option></select>
+                <input name="student_feedback" class="form-control form-control-sm" style="max-width:260px" placeholder="Resolution feedback…">
+                <button class="btn-theme btn-sm-p">Submit Feedback</button>
+            </form>
+            {% endif %}
+        </div>
+        {% empty %}<div class="empty">No complaints submitted yet.</div>{% endfor %}
+    </div></div>
+</div>
+{% endblock %}

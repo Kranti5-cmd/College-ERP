@@ -1,0 +1,58 @@
+{% extends "portal/base.html" %}
+{% block title %}{{ app.application_no }}{% endblock %}
+{% block page_title %}Application {{ app.application_no }}{% endblock %}
+{% block crumb %}<a href="{% url 'hostel:application_list' %}">Hostel Applications</a> / {{ app.student.roll_no }}{% endblock %}
+{% block content %}
+<div class="row g-3">
+    <div class="col-lg-6"><div class="card-p">
+        <div class="card-head"><h2>Applicant &amp; Medical Details</h2><span class="st st-{{ app.status }}">{{ app.get_status_display }}</span></div>
+        <div class="small">
+            <p class="mb-1"><strong>Student:</strong> {{ app.student.user.display_name }} ({{ app.student.roll_no }})</p>
+            <p class="mb-1"><strong>Course / Batch:</strong> {{ app.student.course.name }} · {{ app.student.batch }}</p>
+            <p class="mb-1"><strong>Gender:</strong> {{ app.student.gender|default:"—" }} · <strong>Blood Group:</strong> {{ app.blood_group|default:"—" }}</p>
+            <p class="mb-1"><strong>Preferred Hostel:</strong> {{ app.preferred_hostel|default:"Any" }} · <strong>Room Type:</strong> {{ app.get_preferred_room_type_display }}</p>
+            <p class="mb-1"><strong>Parent:</strong> {{ app.parent_name }} ({{ app.parent_phone }})</p>
+            <p class="mb-1"><strong>Emergency Contact:</strong> {{ app.emergency_contact_name }} ({{ app.emergency_contact_phone }}) {{ app.emergency_relationship }}</p>
+            <p class="mb-1"><strong>Dietary Preference:</strong> {{ app.get_dietary_preference_display }} {% if app.dietary_notes %}— {{ app.dietary_notes }}{% endif %}</p>
+            <p class="mb-1"><strong>Medical Info:</strong> {{ app.medical_info|default:"None declared" }}</p>
+            {% if app.supporting_document %}<p class="mb-1"><a href="{{ app.supporting_document.url }}" target="_blank" class="btn-ghost btn-sm-p"><i class="fa-solid fa-paperclip"></i> View Supporting Document</a></p>{% endif %}
+            <p class="mb-0"><strong>Remarks:</strong> {{ app.remarks|default:"—" }}</p>
+        </div>
+    </div></div>
+    <div class="col-lg-6"><div class="card-p">
+        <div class="card-head"><h2>Verification, Approval &amp; Bed Allocation</h2></div>
+        {% if active_alloc %}
+        <div class="alert alert-info small">Active allocation already exists: <strong>{{ active_alloc.admission_no }}</strong> ({{ active_alloc.bed.bed_code }}).</div>
+        {% endif %}
+        {% if can_edit %}
+        <form method="post" class="mb-3">{% csrf_token %}
+            <div class="form-check mb-2"><input class="form-check-input" type="checkbox" name="student_verified" id="sv" {% if app.student_verified %}checked{% endif %}><label class="form-check-label" for="sv">Student Identity &amp; Enrollment Verified</label></div>
+            <div class="form-check mb-2"><input class="form-check-input" type="checkbox" name="fee_verified" id="fv" {% if app.fee_verified %}checked{% endif %}><label class="form-check-label" for="fv">Hostel Fee Eligibility / Clearance Verified</label></div>
+            <div class="mb-2"><label>Remarks</label><input name="remarks" value="{{ app.remarks }}" class="form-control"></div>
+            <div class="d-flex flex-wrap gap-2">
+                <button name="verify_flags" value="1" class="btn-ghost btn-sm-p"><i class="fa-solid fa-check"></i> Save Verification</button>
+                <button name="decide" value="approved" class="btn-theme btn-ok btn-sm-p"><i class="fa-solid fa-circle-check"></i> Approve</button>
+                <button name="decide" value="rejected" class="btn-ghost btn-danger-p btn-sm-p"><i class="fa-solid fa-xmark"></i> Reject</button>
+            </div>
+        </form>
+        {% if app.status == 'approved' and not active_alloc %}
+        <hr>
+        <h3 class="h6">Allocate Available Bed</h3>
+        <form method="post">{% csrf_token %}
+            <div class="mb-2">
+                <label>Select Available Bed</label>
+                <select name="bed" class="form-select" required>
+                    <option value="">— Choose Bed —</option>
+                    {% for b in avail_beds %}<option value="{{ b.pk }}">{{ b.bed_code }} ({{ b.room.hostel.name }} · {{ b.room.get_room_type_display }} · ₹{{ b.room.monthly_rent }}/mo)</option>{% endfor %}
+                </select>
+            </div>
+            <div class="mb-2"><label>Joining Date</label><input type="date" name="joining_date" value="{% now 'Y-m-d' %}" class="form-control"></div>
+            <div class="form-check mb-2"><input class="form-check-input" type="checkbox" name="check_in_now" id="chk" checked><label class="form-check-label" for="chk">Check-in student immediately</label></div>
+            <div class="form-check mb-2"><input class="form-check-input" type="checkbox" name="generate_first_invoice" value="1" id="gfi" checked><label class="form-check-label" for="gfi">Generate first hostel invoice on admission</label></div>
+            <button name="allocate" value="1" class="btn-theme"><i class="fa-solid fa-key"></i> Allocate Bed</button>
+        </form>
+        {% endif %}
+        {% endif %}
+    </div></div>
+</div>
+{% endblock %}

@@ -1,0 +1,45 @@
+{% extends "portal/base.html" %}
+{% load humanize %}
+{% block title %}{{ rec.case_no }}{% endblock %}
+{% block page_title %}Disciplinary Case {{ rec.case_no }}{% endblock %}
+{% block content %}
+<div class="row g-3">
+    <div class="col-lg-6"><div class="card-p">
+        <div class="card-head"><h2>Incident Report</h2><span class="st st-{{ rec.resolution_status }}">{{ rec.get_resolution_status_display }}</span></div>
+        <div class="small">
+            <p class="mb-1"><strong>Student:</strong> {{ rec.student.user.display_name }} ({{ rec.student.roll_no }})</p>
+            <p class="mb-1"><strong>Hostel:</strong> {{ rec.hostel.name|default:"—" }} · <strong>Incident Date:</strong> {{ rec.incident_date|date:"d M Y" }}</p>
+            <p class="mb-1"><strong>Rule Violated:</strong> {{ rec.rule|default:"—" }}</p>
+            <p class="mb-2"><strong>Description:</strong><br>{{ rec.incident_description }}</p>
+            {% if rec.evidence %}<p class="mb-2"><a href="{{ rec.evidence.url }}" target="_blank" class="btn-ghost btn-sm-p">View Evidence</a></p>{% endif %}
+            <p class="mb-1"><strong>Reported By:</strong> {{ rec.reported_by.display_name|default:"—" }} · <strong>Reviewed By:</strong> {{ rec.reviewed_by.display_name|default:"—" }}</p>
+            <p class="mb-1"><strong>Action Taken:</strong> {{ rec.get_action_taken_display }} {% if rec.fine_amount %}(₹{{ rec.fine_amount|intcomma }}){% endif %}</p>
+            <p class="mb-1"><strong>Parent Notified:</strong> {% if rec.parent_notified %}Yes ({{ rec.parent_notified_at|date:"d M Y H:i" }}){% else %}No{% endif %}</p>
+            {% if rec.appeal_text %}<hr><p class="mb-1"><strong>Student Appeal ({{ rec.appeal_submitted_at|date:"d M Y" }}):</strong><br>{{ rec.appeal_text }}</p>{% endif %}
+            {% if rec.appeal_decision %}<p class="mb-0"><strong>Appeal Decision:</strong> {{ rec.appeal_decision }}</p>{% endif %}
+        </div>
+    </div></div>
+
+    {% if can_edit %}
+    <div class="col-lg-6"><div class="card-p">
+        <div class="card-head"><h2>Disciplinary Review &amp; Action</h2></div>
+        <form method="post">{% csrf_token %}
+            <div class="mb-2"><label>Action Taken</label><select name="action_taken" class="form-select">{% for k, v in actions %}<option value="{{ k }}" {% if k == rec.action_taken %}selected{% endif %}>{{ v }}</option>{% endfor %}</select></div>
+            <div class="mb-2"><label>Fine Amount (₹, only per approved policy)</label><input type="number" step="0.01" name="fine_amount" value="{{ rec.fine_amount }}" class="form-control"></div>
+            <div class="mb-2"><label>Resolution Status</label><select name="resolution_status" class="form-select">{% for k, v in statuses %}<option value="{{ k }}" {% if k == rec.resolution_status %}selected{% endif %}>{{ v }}</option>{% endfor %}</select></div>
+            <div class="mb-2"><label>Appeal Review Decision (if appealed)</label><textarea name="appeal_decision" rows="2" class="form-control">{{ rec.appeal_decision }}</textarea></div>
+            <div class="form-check mb-3"><input class="form-check-input" type="checkbox" name="notify_parent" value="1" id="np"><label class="form-check-label" for="np">Send Parent &amp; Student Notification now</label></div>
+            <button name="update_case" value="1" class="btn-theme"><i class="fa-solid fa-gavel"></i> Save Review</button>
+        </form>
+    </div></div>
+    {% elif is_student %}
+    <div class="col-lg-6"><div class="card-p">
+        <div class="card-head"><h2>Submit Appeal / Clarification</h2></div>
+        <form method="post">{% csrf_token %}
+            <div class="mb-3"><label>Your Explanation / Appeal</label><textarea name="appeal_text" rows="4" class="form-control" required>{{ rec.appeal_text }}</textarea></div>
+            <button name="submit_appeal" value="1" class="btn-theme">Submit Appeal</button>
+        </form>
+    </div></div>
+    {% endif %}
+</div>
+{% endblock %}

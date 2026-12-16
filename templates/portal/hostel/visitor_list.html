@@ -1,0 +1,61 @@
+{% extends "portal/base.html" %}
+{% block title %}Visitors{% endblock %}
+{% block page_title %}Hostel Visitor Management{% endblock %}
+{% block content %}
+<div class="row g-3">
+    {% if can_edit %}
+    <div class="col-lg-4"><div class="card-p">
+        <div class="card-head"><h2>Register Visitor</h2></div>
+        <form method="post">{% csrf_token %}
+            {% include "website/partials/form_fields.html" %}
+            <div class="form-check mb-2"><input class="form-check-input" type="checkbox" name="approve_now" value="1" id="an"><label class="form-check-label" for="an">Authorize immediately (if ID verified)</label></div>
+            <button class="btn-theme w-100"><i class="fa-solid fa-user-plus"></i> Register Visitor</button>
+        </form>
+    </div></div>
+    {% endif %}
+    <div class="{% if can_edit %}col-lg-8{% else %}col-12{% endif %}"><div class="card-p">
+        <div class="toolbar">
+            <form method="get">
+                <input name="q" value="{{ q }}" class="form-control" placeholder="Pass no / visitor / mobile / roll no…">
+                <select name="status" class="form-select" onchange="this.form.submit()">
+                    <option value="">All Statuses</option>
+                    {% for k, v in statuses %}<option value="{{ k }}" {% if k == status %}selected{% endif %}>{{ v }}</option>{% endfor %}
+                </select>
+                <select name="emergency" class="form-select" onchange="this.form.submit()">
+                    <option value="">All Visits</option>
+                    <option value="1" {% if emergency == '1' %}selected{% endif %}>Emergency Only</option>
+                </select>
+                <button class="btn-ghost">Filter</button>
+            </form>
+        </div>
+        <div class="table-wrap"><table class="table-p">
+            <thead><tr><th>Pass</th><th>Visitor &amp; ID</th><th>Student</th><th>Purpose</th><th>Entry / Exit</th><th>Status</th>{% if can_edit %}<th class="actions">Gate / Approval</th>{% endif %}</tr></thead>
+            <tbody>
+            {% for v in page %}
+            <tr>
+                <td><strong>{{ v.visitor_pass_no }}</strong>{% if v.is_emergency %}<div class="badge bg-danger">Emergency</div>{% endif %}</td>
+                <td>{{ v.visitor_name }}<div class="small text-muted">{{ v.mobile }} · {{ v.get_id_type_display }}: {{ v.id_number }} {% if v.id_verified %}<i class="fa-solid fa-circle-check text-success"></i>{% endif %}</div></td>
+                <td>{{ v.student.user.display_name }}<div class="small text-muted">{{ v.student.roll_no }} · {{ v.relationship }}</div></td>
+                <td class="small">{{ v.purpose }}</td>
+                <td class="small">In: {{ v.entry_at|date:"d M H:i"|default:"—" }}<br>Out: {{ v.exit_at|date:"d M H:i"|default:"—" }}</td>
+                <td><span class="st st-{{ v.approval_status }}">{{ v.get_approval_status_display }}</span></td>
+                {% if can_edit %}
+                <td class="actions">
+                    {% if v.approval_status == 'pending' %}
+                    <form method="post" action="{% url 'hostel:visitor_action' v.pk 'approve' %}" class="d-inline">{% csrf_token %}<button class="btn-theme btn-ok btn-sm-p">Approve</button></form>
+                    <form method="post" action="{% url 'hostel:visitor_action' v.pk 'reject' %}" class="d-inline">{% csrf_token %}<button class="btn-ghost btn-danger-p btn-sm-p">Deny</button></form>
+                    {% elif v.approval_status == 'approved' %}
+                    <form method="post" action="{% url 'hostel:visitor_action' v.pk 'checkin' %}" class="d-inline">{% csrf_token %}<input type="hidden" name="id_verified" value="1"><button class="btn-theme btn-sm-p">Verify ID &amp; Check In</button></form>
+                    {% elif v.approval_status == 'checked_in' %}
+                    <form method="post" action="{% url 'hostel:visitor_action' v.pk 'checkout' %}" class="d-inline">{% csrf_token %}<button class="btn-ghost btn-sm-p">Check Out</button></form>
+                    {% endif %}
+                </td>
+                {% endif %}
+            </tr>
+            {% empty %}<tr><td colspan="7" class="empty">No visitor records found.</td></tr>{% endfor %}
+            </tbody>
+        </table></div>
+        {% include "portal/partials/pager.html" %}
+    </div></div>
+</div>
+{% endblock %}

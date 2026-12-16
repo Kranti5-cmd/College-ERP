@@ -1,0 +1,60 @@
+{% extends "portal/base.html" %}
+{% load humanize %}
+{% block title %}{{ room.room_code }}{% endblock %}
+{% block page_title %}Room {{ room.room_number }} ({{ room.room_code }}){% endblock %}
+{% block crumb %}<a href="{% url 'hostel:hostel_detail' room.hostel_id %}">{{ room.hostel.name }}</a> / {{ room.block.name }} / {{ room.floor.label }}{% endblock %}
+{% block content %}
+<div class="row g-3">
+    <div class="col-lg-4"><div class="card-p">
+        <div class="card-head"><h2>Room Details</h2><span class="st st-{{ room.status }}">{{ room.get_status_display }}</span></div>
+        <div class="small">
+            <p class="mb-1"><strong>Hostel:</strong> {{ room.hostel.name }}</p>
+            <p class="mb-1"><strong>Block / Floor:</strong> {{ room.block.name }} · {{ room.floor.label }}</p>
+            <p class="mb-1"><strong>Type / Category:</strong> {{ room.get_room_type_display }} · {{ room.get_category_display }}</p>
+            <p class="mb-1"><strong>Capacity:</strong> {{ room.occupied_beds_count }} occupied / {{ room.capacity }} total ({{ room.available_beds_count }} available)</p>
+            <p class="mb-1"><strong>Monthly Rent:</strong> ₹{{ room.monthly_rent|intcomma }}</p>
+            <p class="mb-0"><strong>Facilities:</strong> {{ room.facilities|default:"—" }}</p>
+        </div>
+        {% if can_edit %}
+        <hr>
+        <form method="post">{% csrf_token %}
+            <button name="generate_beds" value="1" class="btn-ghost btn-sm-p w-100 mb-2"><i class="fa-solid fa-wand-magic-sparkles"></i> Auto-Create Missing Beds (up to {{ room.capacity }})</button>
+        </form>
+        <form method="post">{% csrf_token %}
+            <h3 class="h6 mt-2">Add Individual Bed</h3>
+            {% include "website/partials/form_fields.html" with form=bed_form %}
+            <button name="add_bed" value="1" class="btn-theme btn-sm-p"><i class="fa-solid fa-plus"></i> Add Bed</button>
+        </form>
+        {% endif %}
+    </div></div>
+    <div class="col-lg-8"><div class="card-p">
+        <div class="card-head"><h2>Beds in Room</h2></div>
+        <div class="table-wrap"><table class="table-p">
+            <thead><tr><th>Bed Code</th><th>Bed No</th><th>Status</th><th>Current Occupant</th>{% if can_edit %}<th class="actions">Status Action</th>{% endif %}</tr></thead>
+            <tbody>
+            {% for b in beds %}
+            <tr>
+                <td><strong>{{ b.bed_code }}</strong></td>
+                <td>{{ b.bed_number }}</td>
+                <td><span class="st st-{{ b.status }}">{{ b.get_status_display }}</span></td>
+                <td>{% if b.current_allocation %}{{ b.current_allocation.student.user.display_name }} ({{ b.current_allocation.student.roll_no }}){% else %}—{% endif %}</td>
+                {% if can_edit %}
+                <td class="actions">
+                    {% if not b.is_occupied %}
+                    <form method="post" action="{% url 'hostel:bed_status' b.pk %}" class="d-inline">{% csrf_token %}
+                        <select name="status" class="form-select form-select-sm d-inline w-auto" onchange="this.form.submit()">
+                            <option value="available" {% if b.status == 'available' %}selected{% endif %}>Available</option>
+                            <option value="maintenance" {% if b.status == 'maintenance' %}selected{% endif %}>Maintenance</option>
+                            <option value="reserved" {% if b.status == 'reserved' %}selected{% endif %}>Reserved</option>
+                        </select>
+                    </form>
+                    {% else %}<span class="small text-muted">Occupied</span>{% endif %}
+                </td>
+                {% endif %}
+            </tr>
+            {% empty %}<tr><td colspan="5" class="empty">No beds created yet. Use "Auto-Create Missing Beds".</td></tr>{% endfor %}
+            </tbody>
+        </table></div>
+    </div></div>
+</div>
+{% endblock %}

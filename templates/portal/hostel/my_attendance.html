@@ -1,0 +1,23 @@
+{% extends "portal/base.html" %}
+{% block title %}My Hostel Attendance{% endblock %}
+{% block page_title %}Hostel Attendance History{% endblock %}
+{% block content %}
+{% include "portal/partials/ward_switch.html" %}
+<div class="row g-3 mb-3">
+    <div class="col-6 col-md-3"><div class="card-p"><div class="stat"><div class="ico green"><i class="fa-solid fa-percent"></i></div><div><div class="val">{{ pct|default:"—" }}{% if pct is not None %}%{% endif %}</div><div class="lbl">Attendance %</div></div></div></div></div>
+    <div class="col-6 col-md-3"><div class="card-p"><div class="stat"><div class="ico blue"><i class="fa-solid fa-check"></i></div><div><div class="val">{{ present }} / {{ total }}</div><div class="lbl">Present / Total</div></div></div></div></div>
+    <div class="col-6 col-md-3"><div class="card-p"><div class="stat"><div class="ico"><i class="fa-solid fa-xmark"></i></div><div><div class="val">{{ absent }}</div><div class="lbl">Absent</div></div></div></div></div>
+    <div class="col-6 col-md-3"><div class="card-p"><div class="stat"><div class="ico amber"><i class="fa-solid fa-clock"></i></div><div><div class="val">{{ late }}</div><div class="lbl">Late Entries</div></div></div></div></div>
+</div>
+<div class="card-p">
+    <div class="table-wrap"><table class="table-p">
+        <thead><tr><th>Date</th><th>Session</th><th>Hostel</th><th>Status</th><th>Method</th><th>Entry Time</th><th>Verified</th></tr></thead>
+        <tbody>
+        {% for r in page %}
+        <tr><td>{{ r.date|date:"d M Y" }}</td><td>{{ r.get_session_type_display }}</td><td>{{ r.hostel.name }}</td><td><span class="st st-{{ r.status }}">{{ r.get_status_display }}</span></td><td>{{ r.get_method_display }}</td><td>{{ r.check_in_time|time:"H:i"|default:"—" }}</td><td>{% if r.verified_by_warden %}<span class="st st-True">Yes</span>{% else %}—{% endif %}</td></tr>
+        {% empty %}<tr><td colspan="7" class="empty">No hostel attendance records yet.</td></tr>{% endfor %}
+        </tbody>
+    </table></div>
+    {% include "portal/partials/pager.html" %}
+</div>
+{% endblock %}

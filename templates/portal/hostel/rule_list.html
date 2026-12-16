@@ -1,0 +1,41 @@
+{% extends "portal/base.html" %}
+{% block title %}Hostel Rules{% endblock %}
+{% block page_title %}Hostel Rules &amp; Regulations{% endblock %}
+{% block content %}
+<div class="alert alert-info small mb-3"><i class="fa-solid fa-circle-info me-1"></i> Hostel rules, timings, restrictions, and approved fines are institutional policy templates that must be reviewed and published by an authorized administrator.</div>
+<div class="card-p">
+    <div class="toolbar">
+        <form method="get">
+            <select name="category" class="form-select" onchange="this.form.submit()"><option value="">All Categories (A–L)</option>{% for k, v in categories %}<option value="{{ k }}" {% if k == cat %}selected{% endif %}>{{ v }}</option>{% endfor %}</select>
+            <select name="status" class="form-select" onchange="this.form.submit()"><option value="">All Statuses</option>{% for k, v in statuses %}<option value="{{ k }}" {% if k == status %}selected{% endif %}>{{ v }}</option>{% endfor %}</select>
+            <button class="btn-ghost">Filter</button>
+        </form>
+        {% if can_edit %}<a href="{% url 'hostel:rule_add' %}" class="btn-theme"><i class="fa-solid fa-plus"></i> Add Rule</a>{% endif %}
+    </div>
+    <div class="table-wrap"><table class="table-p">
+        <thead><tr><th>Category</th><th>Rule Title &amp; Description</th><th>Hostel</th><th>Timing / Limit</th><th>Approved Penalty</th><th>Status</th>{% if can_edit %}<th class="actions">Actions</th>{% endif %}</tr></thead>
+        <tbody>
+        {% for r in rules %}
+        <tr>
+            <td class="small"><strong>{{ r.get_category_display }}</strong></td>
+            <td><strong>{{ r.title }}</strong><div class="small text-muted">{{ r.description }}</div></td>
+            <td>{{ r.hostel.code|default:"All" }}</td>
+            <td class="small">{{ r.timing_or_limit|default:"—" }}</td>
+            <td class="small">{{ r.default_penalty|default:"—" }}</td>
+            <td><span class="st st-{{ r.status }}">{{ r.get_status_display }}</span></td>
+            {% if can_edit %}
+            <td class="actions">
+                <a href="{% url 'hostel:rule_edit' r.pk %}" class="btn-ghost btn-sm-p" title="Edit"><i class="fa-solid fa-pen"></i></a>
+                {% if can_publish and r.status != 'published' %}
+                <form method="post" action="{% url 'hostel:rule_action' r.pk 'publish' %}" class="d-inline">{% csrf_token %}<button class="btn-theme btn-ok btn-sm-p">Publish</button></form>
+                {% elif can_publish and r.status == 'published' %}
+                <form method="post" action="{% url 'hostel:rule_action' r.pk 'deactivate' %}" class="d-inline">{% csrf_token %}<button class="btn-ghost btn-danger-p btn-sm-p">Deactivate</button></form>
+                {% endif %}
+            </td>
+            {% endif %}
+        </tr>
+        {% empty %}<tr><td colspan="7" class="empty"><i class="fa-solid fa-scale-balanced"></i>No hostel rules configured yet.</td></tr>{% endfor %}
+        </tbody>
+    </table></div>
+</div>
+{% endblock %}

@@ -1,0 +1,84 @@
+{% extends "portal/base.html" %}
+{% load humanize %}
+{% block title %}{{ hf.fee_no }}{% endblock %}
+{% block page_title %}Hostel Fee {{ hf.fee_no }}{% endblock %}
+{% block crumb %}<a href="{% url 'hostel:fee_list' %}">Hostel Fees</a> / {{ hf.student.roll_no }}{% endblock %}
+{% block content %}
+<div class="row g-3">
+    <div class="col-lg-6"><div class="card-p">
+        <div class="card-head"><h2>Fee Breakdown ({{ hf.billing_label }})</h2><span class="st st-{{ hf.status|slugify }}">{{ hf.status }}</span></div>
+        <div class="small mb-3">
+            <p class="mb-1"><strong>Student:</strong> {{ hf.student.user.display_name }} ({{ hf.student.roll_no }})</p>
+            <p class="mb-1"><strong>Linked ERP Invoice:</strong> <a href="{% url 'cms:invoice_detail' inv.pk %}">{{ inv.invoice_no }}</a> · Due {{ hf.due_date|date:"d M Y" }}</p>
+        </div>
+        <table class="table-p">
+            <tbody>
+            <tr><td>Hostel Admission Fee</td><td class="text-end">₹{{ hf.admission_fee|intcomma }}</td></tr>
+            <tr><td>Room Rent</td><td class="text-end">₹{{ hf.room_rent|intcomma }}</td></tr>
+            <tr><td>Mess Fee</td><td class="text-end">₹{{ hf.mess_fee|intcomma }}</td></tr>
+            <tr><td>Security Deposit</td><td class="text-end">₹{{ hf.security_deposit|intcomma }}</td></tr>
+            <tr><td>Electricity Charges</td><td class="text-end">₹{{ hf.electricity_charges|intcomma }}</td></tr>
+            <tr><td>Maintenance Charges</td><td class="text-end">₹{{ hf.maintenance_charges|intcomma }}</td></tr>
+            <tr><td>Other Approved Charges</td><td class="text-end">₹{{ hf.other_charges|intcomma }}</td></tr>
+            <tr><td>Fines / Recovery</td><td class="text-end">₹{{ hf.fine_amount|intcomma }}</td></tr>
+            <tr><td>Concession</td><td class="text-end text-success">−₹{{ hf.concession|intcomma }}</td></tr>
+            <tr><th>Net Payable</th><th class="text-end">₹{{ hf.net|intcomma }}</th></tr>
+            <tr><td>Paid</td><td class="text-end">₹{{ hf.paid|intcomma }}</td></tr>
+            <tr><th>Balance</th><th class="text-end text-danger">₹{{ hf.balance|intcomma }}</th></tr>
+            </tbody>
+        </table>
+    </div></div>
+
+    <div class="col-lg-6">
+        {% if can_edit and hf.balance > 0 %}
+        <div class="card-p mb-3">
+            <div class="card-head"><h2>Record Counter / Offline Payment</h2></div>
+            <form method="post">{% csrf_token %}
+                <div class="row g-2">
+                    <div class="col-md-4"><label>Amount (₹)</label><input type="number" step="0.01" name="amount" value="{{ hf.balance }}" class="form-control" required></div>
+                    <div class="col-md-4"><label>Method</label><select name="method" class="form-select">{% for k, v in methods %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select></div>
+                    <div class="col-md-4"><label>Ref / UTR / DD</label><input name="transaction_id" class="form-control"></div>
+                </div>
+                <button name="collect_offline" value="1" class="btn-theme mt-3"><i class="fa-solid fa-receipt"></i> Record Payment &amp; Issue Receipt</button>
+            </form>
+        </div>
+        {% endif %}
+        {% if can_edit %}
+        <div class="card-p mb-3">
+            <div class="card-head"><h2>Fine / Concession Adjustment / Refund</h2></div>
+            <form method="post" class="row g-2 mb-3">{% csrf_token %}
+                <div class="col-md-4"><input type="number" step="0.01" name="fine" placeholder="Fine ₹" class="form-control" required></div>
+                <div class="col-md-5"><input name="fine_reason" placeholder="Reason" class="form-control"></div>
+                <div class="col-md-3"><button name="add_fine" value="1" class="btn-ghost w-100">Add Fine</button></div>
+            </form>
+            <form method="post" class="row g-2 mb-3">{% csrf_token %}
+                <div class="col-md-4"><input type="number" step="0.01" name="waiver" placeholder="Waiver / Credit ₹" class="form-control" required></div>
+                <div class="col-md-5"><input name="waiver_reason" placeholder="Adjustment reason" class="form-control"></div>
+                <div class="col-md-3"><button name="add_waiver" value="1" class="btn-ghost w-100">Apply Credit</button></div>
+            </form>
+            {% if inv.paid > 0 %}
+            <form method="post" class="row g-2">{% csrf_token %}
+                <div class="col-md-4"><input type="number" step="0.01" name="refund_amount" placeholder="Refund ₹" class="form-control" required></div>
+                <div class="col-md-5"><input name="refund_reason" placeholder="Refund reason" class="form-control"></div>
+                <div class="col-md-3"><button name="process_refund" value="1" class="btn-ghost btn-danger-p w-100">Refund</button></div>
+            </form>
+            {% endif %}
+        </div>
+        {% endif %}
+        <div class="card-p mb-3">
+            <div class="card-head"><h2>Payments &amp; Receipts</h2></div>
+            <div class="table-wrap"><table class="table-p"><thead><tr><th>Receipt</th><th>Amount</th><th>Method</th><th>Date</th><th></th></tr></thead><tbody>
+            {% for p in payments %}<tr><td>{{ p.receipt_no|default:"—" }}</td><td>₹{{ p.amount|intcomma }}</td><td>{{ p.get_method_display }}</td><td class="small">{{ p.paid_at|date:"d M Y"|default:"—" }}</td><td class="actions">{% if p.status == 'success' %}<a href="{% url 'cms:receipt' p.pk %}" class="btn-ghost btn-sm-p">View</a> <a href="{% url 'hostel:payment_receipt_pdf' p.pk %}" class="btn-theme btn-sm-p"><i class="fa-solid fa-file-pdf"></i> PDF</a>{% endif %}</td></tr>{% empty %}<tr><td colspan="5" class="empty">No payments yet.</td></tr>{% endfor %}
+            </tbody></table></div>
+        </div>
+        {% if adjustments %}
+        <div class="card-p">
+            <div class="card-head"><h2>Adjustment &amp; Proration Audit History</h2></div>
+            <div class="table-wrap"><table class="table-p"><thead><tr><th>Type</th><th>Amount</th><th>Reason</th><th>By</th></tr></thead><tbody>
+            {% for adj in adjustments %}<tr><td class="small">{{ adj.get_adjustment_type_display }}</td><td>₹{{ adj.amount|intcomma }}</td><td class="small">{{ adj.reason }}</td><td class="small">{{ adj.created_by.username|default:"—" }}</td></tr>{% endfor %}
+            </tbody></table></div>
+        </div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

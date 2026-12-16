@@ -1,0 +1,35 @@
+{% extends "portal/base.html" %}
+{% block title %}{{ c.ticket_no }}{% endblock %}
+{% block page_title %}Complaint {{ c.ticket_no }}{% endblock %}
+{% block crumb %}<a href="{% url 'hostel:complaint_list' %}">Complaints</a> / {{ c.ticket_no }}{% endblock %}
+{% block content %}
+<div class="row g-3">
+    <div class="col-lg-6"><div class="card-p">
+        <div class="card-head"><h2>{{ c.subject }}</h2><span class="st st-{{ c.status }}">{{ c.get_status_display }}</span></div>
+        <div class="small">
+            <p class="mb-1"><strong>Student:</strong> {{ c.student.user.display_name }} ({{ c.student.roll_no }})</p>
+            <p class="mb-1"><strong>Hostel / Room:</strong> {{ c.hostel.name }} {% if c.room %}· Room {{ c.room.room_number }}{% endif %}</p>
+            <p class="mb-1"><strong>Category / Priority:</strong> {{ c.get_category_display }} · <span class="st st-{{ c.priority }}">{{ c.get_priority_display }}</span></p>
+            <p class="mb-2"><strong>Description:</strong><br>{{ c.description }}</p>
+            {% if c.attachment %}<p class="mb-2"><a href="{{ c.attachment.url }}" target="_blank" class="btn-ghost btn-sm-p">View Attachment</a></p>{% endif %}
+            <p class="mb-1"><strong>Assigned Staff:</strong> {{ c.assigned_to.full_name|default:"Not assigned" }}</p>
+            <p class="mb-1"><strong>Deadline:</strong> {{ c.deadline|date:"d M Y"|default:"—" }}</p>
+            <p class="mb-1"><strong>Resolution Notes:</strong> {{ c.resolution_notes|default:"—" }}</p>
+            {% if c.student_rating %}<p class="mb-0"><strong>Student Feedback:</strong> {{ c.student_rating }}/5 — {{ c.student_feedback }}</p>{% endif %}
+        </div>
+    </div></div>
+    {% if can_update %}
+    <div class="col-lg-6"><div class="card-p">
+        <div class="card-head"><h2>Warden Review &amp; Resolution</h2></div>
+        <form method="post">{% csrf_token %}
+            <div class="mb-2"><label>Status</label><select name="status" class="form-select">{% for k, v in statuses %}<option value="{{ k }}" {% if k == c.status %}selected{% endif %}>{{ v }}</option>{% endfor %}</select></div>
+            <div class="mb-2"><label>Assign Hostel Staff</label><select name="assigned_to" class="form-select"><option value="">— Select Staff —</option>{% for s in staff_list %}<option value="{{ s.pk }}" {% if c.assigned_to_id == s.pk %}selected{% endif %}>{{ s.full_name }} ({{ s.get_staff_role_display }})</option>{% endfor %}</select></div>
+            <div class="mb-2"><label>Deadline</label><input type="date" name="deadline" value="{{ c.deadline|date:'Y-m-d'|default:'' }}" class="form-control"></div>
+            <div class="mb-2"><label>Resolution Notes</label><textarea name="resolution_notes" rows="3" class="form-control">{{ c.resolution_notes }}</textarea></div>
+            <div class="form-check mb-3"><input class="form-check-input" type="checkbox" name="create_maintenance" value="1" id="cm"><label class="form-check-label" for="cm">Create linked Maintenance Work Order</label></div>
+            <button class="btn-theme"><i class="fa-solid fa-floppy-disk"></i> Update Complaint</button>
+        </form>
+    </div></div>
+    {% endif %}
+</div>
+{% endblock %}

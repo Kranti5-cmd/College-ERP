@@ -23,6 +23,7 @@ urlpatterns = [
     path("health/", health_check, name="health_check"),
     path("django-admin/", admin.site.urls),
     path("accounts/", include("accounts.urls")),
+    path("portal/hostel/", include("hostel.urls")),
     path("portal/", include("cms.urls")),
     path("api/", include("api.urls")),
     path("", include("website.urls")),

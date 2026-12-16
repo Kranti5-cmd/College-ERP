@@ -74,10 +74,10 @@ a:hover { color: var(--theme-dark); }
 
 /* Badges */
 .st { display: inline-block; padding: 3px 10px; border-radius: 20px; font-size: 12px; font-weight: 600; background: #eef1f5; color: var(--title); white-space: nowrap; }
-.st-success, .st-paid, .st-approved, .st-enrolled, .st-selected, .st-completed, .st-verified, .st-processed, .st-P, .st-True { background: #e6f6ec; color: var(--ok); }
-.st-danger, .st-rejected, .st-overdue, .st-failed, .st-A, .st-False { background: #fdecef; color: var(--theme); }
-.st-warning, .st-pending, .st-review, .st-submitted, .st-requested, .st-partially-paid, .st-in_progress, .st-L, .st-H { background: #fff4dc; color: #9a6a00; }
-.st-info, .st-shortlisted, .st-test, .st-interview, .st-applied { background: #e8efff; color: var(--info); }
+.st-success, .st-paid, .st-approved, .st-enrolled, .st-selected, .st-completed, .st-verified, .st-processed, .st-P, .st-True, .st-available, .st-checked_in, .st-returned, .st-present, .st-published, .st-resolved, .st-closed, .st-allocated { background: #e6f6ec; color: var(--ok); }
+.st-danger, .st-rejected, .st-overdue, .st-failed, .st-A, .st-False, .st-late_return, .st-absent, .st-urgent, .st-high, .st-cancelled, .st-inactive, .st-open { background: #fdecef; color: var(--theme); }
+.st-warning, .st-pending, .st-review, .st-submitted, .st-requested, .st-partially-paid, .st-in_progress, .st-L, .st-H, .st-maintenance, .st-reserved, .st-under_review, .st-late, .st-leave, .st-medium, .st-draft, .st-appealed, .st-exited, .st-out { background: #fff4dc; color: #9a6a00; }
+.st-info, .st-shortlisted, .st-test, .st-interview, .st-applied, .st-occupied, .st-checked_out, .st-transferred, .st-assigned, .st-action_taken, .st-low { background: #e8efff; color: var(--info); }
 
 /* Buttons */
 .btn-theme { background: var(--theme); border: 1px solid var(--theme); color: #fff; border-radius: 8px; padding: 8px 16px; font-weight: 600; font-size: 14px; display: inline-flex; align-items: center; gap: 6px; }

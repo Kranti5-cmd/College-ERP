@@ -1,0 +1,30 @@
+{% extends "portal/base.html" %}
+{% block title %}Mess Menu{% endblock %}
+{% block page_title %}Hostel Mess Menu &amp; Meals{% endblock %}
+{% block content %}
+{% include "portal/partials/ward_switch.html" %}
+<div class="row g-3 mb-3">
+    <div class="col-lg-7"><div class="card-p">
+        <div class="card-head"><h2>Today's Menu {% if mess %}— {{ mess.name }}{% endif %}</h2></div>
+        {% if today_menu %}
+        <p class="mb-2"><strong>Breakfast ({{ mess.breakfast_time }}):</strong> {{ today_menu.breakfast }}</p>
+        <p class="mb-2"><strong>Lunch ({{ mess.lunch_time }}):</strong> {{ today_menu.lunch }}</p>
+        <p class="mb-2"><strong>Evening Snacks ({{ mess.snacks_time }}):</strong> {{ today_menu.evening_snacks|default:"—" }}</p>
+        <p class="mb-2"><strong>Dinner ({{ mess.dinner_time }}):</strong> {{ today_menu.dinner }}</p>
+        {% if today_menu.special_notes %}<div class="alert alert-info small mb-0">{{ today_menu.special_notes }}</div>{% endif %}
+        {% else %}<div class="empty">No menu published for today yet.</div>{% endif %}
+    </div></div>
+    {% if is_student and mess %}
+    <div class="col-lg-5"><div class="card-p">
+        <div class="card-head"><h2>Submit Mess Feedback</h2></div>
+        <form method="post">{% csrf_token %}{% include "website/partials/form_fields.html" with form=fb_form %}<button class="btn-theme btn-sm-p">Submit Feedback</button></form>
+    </div></div>
+    {% endif %}
+</div>
+<div class="card-p mb-3">
+    <div class="card-head"><h2>Weekly Menu Schedule</h2></div>
+    <div class="table-wrap"><table class="table-p"><thead><tr><th>Day</th><th>Breakfast</th><th>Lunch</th><th>Snacks</th><th>Dinner</th></tr></thead><tbody>
+    {% for mn in weekly %}<tr><td><strong>{{ mn.get_day_of_week_display }}</strong></td><td class="small">{{ mn.breakfast }}</td><td class="small">{{ mn.lunch }}</td><td class="small">{{ mn.evening_snacks }}</td><td class="small">{{ mn.dinner }}</td></tr>{% empty %}<tr><td colspan="5" class="empty">Weekly menu not configured.</td></tr>{% endfor %}
+    </tbody></table></div>
+</div>
+{% endblock %}
