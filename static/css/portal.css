@@ -47,18 +47,18 @@ a:hover { color: var(--theme-dark); }
 .portal-footer { padding: 14px 24px; font-size: 12px; color: var(--muted); border-top: 1px solid var(--border); background: #fff; }
 
 /* Cards & stats */
-.card-p { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 20px; height: 100%; }
+.card-p { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 20px; min-width: 0; }
+.row > [class*="col"] > .card-p { height: 100%; }
 .card-p > .card-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 14px; flex-wrap: wrap; }
 .card-p > .card-head h2, .card-p > .card-head h3 { font-size: 17px; margin: 0; }
-.stat { display: flex; align-items: center; gap: 14px; }
-.stat .ico { width: 50px; height: 50px; flex: 0 0 50px; border-radius: 12px; display: grid; place-items: center; font-size: 20px; background: #fdecef; color: var(--theme); }
+.stat { display: flex; align-items: center; gap: 14px; min-width: 0; }
+.stat .ico { width: 48px; height: 48px; flex: 0 0 48px; border-radius: 12px; display: grid; place-items: center; font-size: 20px; background: #fdecef; color: var(--theme); }
 .stat .ico.blue { background: #e8efff; color: var(--info); }
 .stat .ico.green { background: #e6f6ec; color: var(--ok); }
 .stat .ico.amber { background: #fff4dc; color: #b97f00; }
-.stat .val { font-size: 24px; font-weight: 800; color: var(--title); font-family: "Urbanist", sans-serif; line-height: 1.1; }
-.stat .lbl { font-size: 13px; color: var(--muted); }
-.stat > div:last-child { min-width: 0; }
-.stat .val { overflow-wrap: anywhere; }
+.stat > div:last-child { flex: 1; min-width: 0; }
+.stat .val { font-size: clamp(19px, 1.5vw, 24px); font-weight: 800; color: var(--title); font-family: "Urbanist", sans-serif; line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.stat .lbl { font-size: 13px; color: var(--muted); line-height: 1.3; overflow-wrap: break-word; }
 .chart-box { position: relative; height: 260px; }
 .chart-box.sm { height: 200px; }
 

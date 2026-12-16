@@ -163,12 +163,12 @@ MENU = [
     ("Hostel Management", "Hostel Applications", "fa-file-signature", "hostel:application_list", "hostel", (FULL, "view", "warden")),
     ("Hostel Management", "Room Allocations", "fa-key", "hostel:allocation_list", "hostel", (FULL, "view", "warden")),
     ("Hostel Management", "Hostel Attendance", "fa-clipboard-user", "hostel:attendance_take", "hostel_attendance", (FULL, "view", "warden")),
-    ("Hostel Management", "Leave & Outpass", "fa-person-walking-luggage", "hostel:leave_list", "hostel_leave", (FULL, "view", "warden", "gate")),
-    ("Hostel Management", "Gate Verification", "fa-shield-halved", "hostel:gate_desk", "hostel_leave", (FULL, "warden", "gate")),
+    ("Hostel Management", "Leave & Outpass", "fa-suitcase-rolling", "hostel:leave_list", "hostel_leave", (FULL, "view", "warden", "gate")),
+    ("Hostel Management", "Gate Verification", "fa-shield-check", "hostel:gate_desk", "hostel_leave", (FULL, "warden", "gate")),
     ("Hostel Management", "Visitors", "fa-id-card-clip", "hostel:visitor_list", "hostel_visitor", (FULL, "view", "warden")),
     ("Hostel Management", "Mess Management", "fa-utensils", "hostel:mess_dashboard", "hostel_mess", (FULL, "view")),
     ("Hostel Management", "Complaints & Maint.", "fa-screwdriver-wrench", "hostel:complaint_list", "hostel_complaint", (FULL, "view", "warden", "mess", "staff")),
-    ("Hostel Management", "Hostel Staff & Duty", "fa-people-group", "hostel:staff_list", "hostel", (FULL, "view", "warden")),
+    ("Hostel Management", "Hostel Staff & Duty", "fa-users-gear", "hostel:staff_list", "hostel", (FULL, "view", "warden")),
     ("Hostel Management", "Hostel Room Fee Setup", "fa-sliders", "hostel:room_fee_setup", "hostel_fees", (FULL, "view")),
     ("Hostel Management", "Hostel Finance & Revenue", "fa-chart-line", "hostel:finance_dashboard", "hostel_fees", (FULL, "view")),
     ("Hostel Management", "Hostel Fees", "fa-indian-rupee-sign", "hostel:fee_list", "hostel_fees", (FULL, "view")),
@@ -180,7 +180,7 @@ MENU = [
     ("My Hostel", "Hostel Portal", "fa-hotel", "hostel:my_hostel", "hostel", ("own", "ward")),
     ("My Hostel", "Apply for Hostel", "fa-file-signature", "hostel:apply", "hostel", ("own",)),
     ("My Hostel", "My Hostel Attendance", "fa-calendar-check", "hostel:my_attendance", "hostel_attendance", ("own", "ward")),
-    ("My Hostel", "Leave & Outpass", "fa-person-walking-luggage", "hostel:my_leaves", "hostel_leave", ("own", "ward")),
+    ("My Hostel", "Leave & Outpass", "fa-suitcase-rolling", "hostel:my_leaves", "hostel_leave", ("own", "ward")),
     ("My Hostel", "Mess & Meals", "fa-utensils", "hostel:my_mess", "hostel_mess", ("own", "ward")),
     ("My Hostel", "Hostel Complaints", "fa-screwdriver-wrench", "hostel:my_complaints", "hostel_complaint", ("own",)),
     ("My Hostel", "Hostel Fees", "fa-wallet", "hostel:my_fees", "hostel_fees", ("own", "ward")),
@@ -205,7 +205,10 @@ PERSONAL_LEVELS = {"apply", "own", "ward", "pay", "register"}
 def menu_for(user, current_path=""):
     from django.urls import reverse
 
+    dashboards = {reverse("cms:dashboard"), reverse("hostel:dashboard"), reverse("hostel:my_hostel")}
     groups = {}
+    visible_items = []
+    best_href = ""
     for group, label, icon, url, module, levels in MENU:
         # "My ..." pages are for the person's own records: hide them from full-access administrators
         if module and levels and set(levels) <= PERSONAL_LEVELS and level(user, module) == FULL:
@@ -217,9 +220,15 @@ def menu_for(user, current_path=""):
                 href = reverse("cms:resource_list", args=[url.rsplit(":", 1)[1]])
             else:
                 href = reverse(url)
-            is_active = current_path == href or (
-                href not in (reverse("cms:dashboard"), reverse("hostel:dashboard"), reverse("hostel:my_hostel"))
-                and current_path.startswith(href)
-            )
-            groups.setdefault(group, []).append({"label": label, "icon": icon, "href": href, "active": is_active})
+            matches = current_path == href or (href not in dashboards and current_path.startswith(href))
+            if matches and len(href) > len(best_href):
+                best_href = href
+            item = {"label": label, "icon": icon, "href": href, "active": False}
+            groups.setdefault(group, []).append(item)
+            visible_items.append(item)
+    if best_href:
+        for item in visible_items:
+            if item["href"] == best_href:
+                item["active"] = True
+                break
     return list(groups.items())

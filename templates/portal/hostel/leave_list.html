@@ -16,7 +16,7 @@
             </select>
             <button class="btn-ghost">Filter</button>
         </form>
-        <a href="{% url 'hostel:gate_desk' %}" class="btn-theme"><i class="fa-solid fa-shield-halved"></i> Gate Verification Desk</a>
+        <a href="{% url 'hostel:gate_desk' %}" class="btn-theme"><i class="fa-solid fa-shield-check"></i> Gate Verification Desk</a>
     </div>
     <div class="table-wrap"><table class="table-p">
         <thead><tr><th>Req No</th><th>Student</th><th>Type</th><th>Dates</th><th>Destination</th><th>Parent Contact</th><th>Status</th>{% if can_decide %}<th class="actions">Decision</th>{% endif %}</tr></thead>

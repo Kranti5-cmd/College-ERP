@@ -9,6 +9,33 @@
     });
     document.addEventListener("keydown", function (e) { if (e.key === "Escape") body.classList.remove("sidebar-open"); });
 
+    // Preserve sidebar scroll position across page navigation
+    var sidebar = document.getElementById("portalSidebar");
+    if (sidebar) {
+        var saveSidebarScroll = function () {
+            try { sessionStorage.setItem("portalSidebarScroll", String(sidebar.scrollTop)); } catch (e) {}
+        };
+        try {
+            var savedScroll = sessionStorage.getItem("portalSidebarScroll");
+            if (savedScroll !== null) {
+                sidebar.scrollTop = parseInt(savedScroll, 10) || 0;
+            }
+        } catch (e) {}
+        sidebar.addEventListener("scroll", saveSidebarScroll, { passive: true });
+        sidebar.querySelectorAll("a.nav-link-item").forEach(function (link) {
+            link.addEventListener("click", saveSidebarScroll);
+        });
+        var activeNav = sidebar.querySelector(".nav-link-item.active");
+        if (activeNav) {
+            var sRect = sidebar.getBoundingClientRect();
+            var aRect = activeNav.getBoundingClientRect();
+            if (aRect.top < sRect.top || aRect.bottom > sRect.bottom) {
+                activeNav.scrollIntoView({ block: "nearest" });
+                saveSidebarScroll();
+            }
+        }
+    }
+
     // Live notifications: poll the feed and update the bell
     function esc(s) { var d = document.createElement("div"); d.textContent = s; return d.innerHTML; }
     function refresh() {

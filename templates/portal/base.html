@@ -48,6 +48,18 @@
             </div>
         </nav>
     </aside>
+    <script>
+    (function () {
+        var s = document.getElementById("portalSidebar");
+        if (!s) return;
+        try {
+            var saved = sessionStorage.getItem("portalSidebarScroll");
+            if (saved !== null) {
+                s.scrollTop = parseInt(saved, 10) || 0;
+            }
+        } catch (e) {}
+    })();
+    </script>
     <div class="sidebar-backdrop" data-close-sidebar></div>
 
     <div class="portal-main">
