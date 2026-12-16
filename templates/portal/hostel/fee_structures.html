@@ -1,0 +1,25 @@
+{% extends "portal/base.html" %}
+{% load humanize %}
+{% block title %}Hostel Fee Structures{% endblock %}
+{% block page_title %}Hostel Fee Structures{% endblock %}
+{% block content %}
+<div class="row g-3">
+    {% if can_edit %}
+    <div class="col-lg-4"><div class="card-p">
+        <div class="card-head"><h2>Add Fee Structure</h2></div>
+        <form method="post">{% csrf_token %}{% include "website/partials/form_fields.html" %}<button class="btn-theme w-100">Save Structure</button></form>
+    </div></div>
+    {% endif %}
+    <div class="{% if can_edit %}col-lg-8{% else %}col-12{% endif %}"><div class="card-p">
+        <div class="card-head"><h2>Configured Fee Structures</h2><a href="{% url 'hostel:fee_list' %}" class="btn-ghost btn-sm-p">Back to Fees</a></div>
+        <div class="table-wrap"><table class="table-p">
+            <thead><tr><th>Name</th><th>Hostel / Room Type</th><th>Year / Cycle</th><th>Rent</th><th>Mess</th><th>Deposit</th><th>Total</th></tr></thead>
+            <tbody>
+            {% for s in structures %}
+            <tr><td><strong>{{ s.name }}</strong></td><td>{{ s.hostel.code|default:"All" }} · {{ s.get_room_type_display }}</td><td class="small">{{ s.academic_year }} ({{ s.get_billing_cycle_display }})</td><td>₹{{ s.room_rent|intcomma }}</td><td>₹{{ s.mess_fee|intcomma }}</td><td>₹{{ s.security_deposit|intcomma }}</td><td><strong>₹{{ s.total|intcomma }}</strong></td></tr>
+            {% empty %}<tr><td colspan="7" class="empty">No hostel fee structures defined yet.</td></tr>{% endfor %}
+            </tbody>
+        </table></div>
+    </div></div>
+</div>
+{% endblock %}

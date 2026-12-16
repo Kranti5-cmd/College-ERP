@@ -1,0 +1,55 @@
+{% extends "portal/base.html" %}
+{% load humanize %}
+{% block title %}My Hostel Fees{% endblock %}
+{% block page_title %}Hostel Fees &amp; Receipts{% endblock %}
+{% block content %}
+{% include "portal/partials/ward_switch.html" %}
+<div class="row g-3 mb-3">
+    <div class="col-6 col-md-3"><div class="card-p"><div class="stat"><div class="ico blue"><i class="fa-solid fa-bed"></i></div><div><div class="val">₹{{ alloc.monthly_fee|default:0|floatformat:0|intcomma }}</div><div class="lbl">Monthly Fee {% if alloc %}({{ alloc.room.get_room_type_display }}){% endif %}</div></div></div></div></div>
+    <div class="col-6 col-md-3"><div class="card-p"><div class="stat"><div class="ico blue"><i class="fa-solid fa-file-invoice-dollar"></i></div><div><div class="val">₹{{ total_invoiced|floatformat:0|intcomma }}</div><div class="lbl">Total Invoiced</div></div></div></div></div>
+    <div class="col-6 col-md-3"><div class="card-p"><div class="stat"><div class="ico green"><i class="fa-solid fa-circle-check"></i></div><div><div class="val">₹{{ total_paid|floatformat:0|intcomma }}</div><div class="lbl">Total Paid</div></div></div></div></div>
+    <div class="col-6 col-md-3"><div class="card-p"><div class="stat"><div class="ico"><i class="fa-solid fa-indian-rupee-sign"></i></div><div><div class="val">₹{{ total_due|floatformat:0|intcomma }}</div><div class="lbl">Outstanding Balance</div></div></div></div></div>
+</div>
+
+{% if alloc %}
+<div class="card-p mb-3">
+    <div class="row g-2 small">
+        <div class="col-md-3"><strong>Hostel &amp; Room:</strong> {{ alloc.hostel.name }} · Room {{ alloc.room.room_number }} ({{ alloc.room.get_room_type_display }})</div>
+        <div class="col-md-3"><strong>Joining Date:</strong> {{ alloc.joining_date|date:"d M Y" }}</div>
+        <div class="col-md-3"><strong>Next Due Date:</strong> {{ alloc.next_due_date|date:"d M Y"|default:"—" }}</div>
+        <div class="col-md-3"><strong>Admission No:</strong> {{ alloc.admission_no }}</div>
+    </div>
+</div>
+{% endif %}
+
+<div class="card-p mb-3">
+    <div class="card-head"><h2>Hostel Fee Invoices</h2></div>
+    <div class="table-wrap"><table class="table-p">
+        <thead><tr><th>Fee No</th><th>Billing</th><th>Rent</th><th>Mess</th><th>Other/Fine</th><th>Concession</th><th>Net</th><th>Paid</th><th>Balance</th><th>Due</th><th>Status</th><th></th></tr></thead>
+        <tbody>
+        {% for hf in fees %}
+        <tr>
+            <td><strong>{{ hf.fee_no }}</strong>{% if hf.invoice %}<div class="small text-muted">{{ hf.invoice.invoice_no }}</div>{% endif %}</td>
+            <td>{{ hf.billing_label }}</td>
+            <td>₹{{ hf.room_rent|intcomma }}</td>
+            <td>₹{{ hf.mess_fee|intcomma }}</td>
+            <td>₹{{ hf.ancillary_charges|intcomma }}</td>
+            <td>{% if hf.concession %}−₹{{ hf.concession|intcomma }}{% else %}—{% endif %}</td>
+            <td><strong>₹{{ hf.net|intcomma }}</strong></td>
+            <td>₹{{ hf.paid|intcomma }}</td>
+            <td>₹{{ hf.balance|intcomma }}</td>
+            <td class="small">{{ hf.due_date|date:"d M Y" }}</td>
+            <td><span class="st st-{{ hf.status|slugify }}">{{ hf.status }}</span></td>
+            <td class="actions">{% if hf.balance > 0 and hf.invoice %}<a href="{% url 'cms:pay_invoice' hf.invoice.pk %}" class="btn-theme btn-sm-p"><i class="fa-solid fa-credit-card"></i> Pay Online</a>{% endif %}</td>
+        </tr>
+        {% empty %}<tr><td colspan="12" class="empty">No hostel fee invoices found.</td></tr>{% endfor %}
+        </tbody>
+    </table></div>
+</div>
+<div class="card-p">
+    <div class="card-head"><h2>Hostel Payment Receipts</h2></div>
+    <div class="table-wrap"><table class="table-p"><thead><tr><th>Receipt</th><th>Invoice</th><th>Amount</th><th>Method</th><th>Date</th><th></th></tr></thead><tbody>
+    {% for p in payments %}<tr><td>{{ p.receipt_no }}</td><td>{{ p.invoice.invoice_no }}</td><td>₹{{ p.amount|intcomma }}</td><td>{{ p.get_method_display }}</td><td class="small">{{ p.paid_at|date:"d M Y" }}</td><td class="actions"><a href="{% url 'cms:receipt' p.pk %}" class="btn-ghost btn-sm-p">View</a> <a href="{% url 'hostel:payment_receipt_pdf' p.pk %}" class="btn-theme btn-sm-p"><i class="fa-solid fa-file-pdf"></i> PDF Receipt</a></td></tr>{% empty %}<tr><td colspan="6" class="empty">No payments recorded yet.</td></tr>{% endfor %}
+    </tbody></table></div>
+</div>
+{% endblock %}

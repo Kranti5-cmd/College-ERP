@@ -1,0 +1,59 @@
+{% extends "portal/base.html" %}
+{% block title %}Gate Verification{% endblock %}
+{% block page_title %}Hostel Gate Pass Verification Desk{% endblock %}
+{% block content %}
+<div class="card-p mb-3">
+    <div class="toolbar">
+        <form method="get">
+            <input name="q" value="{{ q }}" class="form-control" placeholder="Search pass no / roll no / name…">
+            <button class="btn-ghost"><i class="fa-solid fa-magnifying-glass"></i> Find Pass</button>
+        </form>
+        <a href="{% url 'hostel:visitor_list' %}" class="btn-ghost"><i class="fa-solid fa-id-card-clip"></i> Visitor Gate Log</a>
+    </div>
+</div>
+
+<div class="row g-3 mb-3">
+    <div class="col-lg-6"><div class="card-p">
+        <div class="card-head"><h2>Approved — Ready for Gate Exit ({{ ready_exit|length }})</h2></div>
+        <div class="table-wrap"><table class="table-p"><thead><tr><th>Pass</th><th>Student</th><th>Destination</th><th>Expected Return</th><th></th></tr></thead><tbody>
+        {% for o in ready_exit %}
+        <tr>
+            <td><strong>{{ o.pass_no }}</strong></td>
+            <td>{{ o.student.user.display_name }}<div class="small text-muted">{{ o.student.roll_no }} · {{ o.hostel.code }}</div></td>
+            <td>{{ o.destination }}</td>
+            <td class="small">{{ o.expected_return_at|date:"d M H:i" }}</td>
+            <td class="actions">
+                <form method="post" action="{% url 'hostel:gate_verify' o.pk 'exit' %}">{% csrf_token %}<button class="btn-theme btn-sm-p">Verify Exit</button></form>
+            </td>
+        </tr>
+        {% empty %}<tr><td colspan="5" class="empty">No pending gate exits.</td></tr>{% endfor %}
+        </tbody></table></div>
+    </div></div>
+
+    <div class="col-lg-6"><div class="card-p">
+        <div class="card-head"><h2>Outside Hostel — Pending Return ({{ currently_out|length }})</h2></div>
+        <div class="table-wrap"><table class="table-p"><thead><tr><th>Pass</th><th>Student</th><th>Exited</th><th>Due Back</th><th></th></tr></thead><tbody>
+        {% for o in currently_out %}
+        <tr>
+            <td><strong>{{ o.pass_no }}</strong><div><span class="st st-{{ o.status }}">{{ o.get_status_display }}</span></div></td>
+            <td>{{ o.student.user.display_name }}<div class="small text-muted">{{ o.student.roll_no }}</div></td>
+            <td class="small">{{ o.actual_exit_at|date:"d M H:i" }}</td>
+            <td class="small">{{ o.expected_return_at|date:"d M H:i" }}</td>
+            <td class="actions">
+                <form method="post" action="{% url 'hostel:gate_verify' o.pk 'return' %}">{% csrf_token %}<button class="btn-theme btn-ok btn-sm-p">Verify Return</button></form>
+            </td>
+        </tr>
+        {% empty %}<tr><td colspan="5" class="empty">All students are inside hostel.</td></tr>{% endfor %}
+        </tbody></table></div>
+    </div></div>
+</div>
+
+<div class="card-p">
+    <div class="card-head"><h2>Recently Returned</h2></div>
+    <div class="table-wrap"><table class="table-p"><thead><tr><th>Pass</th><th>Student</th><th>Exit Time</th><th>Return Time</th><th>Late Status</th></tr></thead><tbody>
+    {% for o in recent_returned %}
+    <tr><td>{{ o.pass_no }}</td><td>{{ o.student.user.display_name }} ({{ o.student.roll_no }})</td><td class="small">{{ o.actual_exit_at|date:"d M H:i" }}</td><td class="small">{{ o.actual_return_at|date:"d M H:i" }}</td><td>{% if o.is_late_return %}<span class="st st-late_return">Late (+{{ o.late_minutes }} min)</span>{% else %}<span class="st st-True">On Time</span>{% endif %}</td></tr>
+    {% empty %}<tr><td colspan="5" class="empty">No completed gate returns yet.</td></tr>{% endfor %}
+    </tbody></table></div>
+</div>
+{% endblock %}

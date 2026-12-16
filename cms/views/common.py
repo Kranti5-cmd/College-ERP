@@ -107,6 +107,13 @@ def _student_summary(student):
     for s in subjects:
         pct = student.attendance_percentage(s)
         subject_att.append({"subject": s, "pct": pct})
+    from hostel.models import HostelAttendance, HostelFee
+    from hostel.services import active_allocation_for
+    h_alloc = active_allocation_for(student)
+    h_att_qs = HostelAttendance.objects.filter(student=student)
+    h_att_tot = h_att_qs.count()
+    h_att_pct = round(h_att_qs.filter(status__in=["present", "late"]).count() * 100 / h_att_tot, 1) if h_att_tot else None
+    h_fee_due = sum((hf.balance for hf in HostelFee.objects.filter(student=student).select_related("invoice")), Decimal("0"))
     return {
         "student": student,
         "attendance": student.attendance_percentage(),
@@ -117,6 +124,9 @@ def _student_summary(student):
         "upcoming_exams": exams,
         "today_classes": m.TimetableSlot.objects.filter(batch=student.batch, day=today.weekday()).select_related("subject", "faculty"),
         "job_apps": student.job_applications.select_related("job__company")[:5],
+        "hostel_alloc": h_alloc,
+        "hostel_att_pct": h_att_pct,
+        "hostel_fee_due": h_fee_due,
         "charts": json.dumps({
             "subjects": {"labels": [a["subject"].code for a in subject_att], "data": [a["pct"] or 0 for a in subject_att]},
         }),
@@ -154,6 +164,14 @@ def dashboard(request):
                     "applicants": m.PlacementApplication.objects.filter(job__in=jobs).count(),
                     "selected": m.PlacementApplication.objects.filter(job__in=jobs, stage="selected").count()})
         return render(request, "portal/dashboard_recruiter.html", ctx)
+    if user.role in (Role.HOSTEL_ADMIN, Role.CHIEF_WARDEN, Role.WARDEN):
+        return redirect("hostel:dashboard")
+    if user.role == Role.SECURITY:
+        return redirect("hostel:gate_desk")
+    if user.role == Role.MESS_MANAGER:
+        return redirect("hostel:mess_dashboard")
+    if user.role == Role.MAINTENANCE:
+        return redirect("hostel:complaint_list")
     ctx.update(_institution_stats(user))
     ctx["show"] = {mod: can(user, mod) for mod in ["admission", "faculty", "attendance", "fees", "exams", "placement"]}
     ctx["recent_apps"] = m.Application.objects.select_related("course")[:6] if ctx["show"]["admission"] else []

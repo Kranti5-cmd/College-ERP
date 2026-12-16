@@ -1,0 +1,39 @@
+{% extends "portal/base.html" %}
+{% block title %}Hostel Staff{% endblock %}
+{% block page_title %}Warden &amp; Hostel Staff Management{% endblock %}
+{% block content %}
+<div class="card-p">
+    <div class="toolbar">
+        <form method="get">
+            <input name="q" value="{{ q }}" class="form-control" placeholder="Emp code / name / phone…">
+            <select name="role" class="form-select" onchange="this.form.submit()"><option value="">All Roles</option>{% for k, v in roles %}<option value="{{ k }}" {% if k == role %}selected{% endif %}>{{ v }}</option>{% endfor %}</select>
+            <select name="hostel" class="form-select" onchange="this.form.submit()"><option value="">All Hostels</option>{% for h in hostels %}<option value="{{ h.pk }}" {% if h.pk|stringformat:"s" == hostel_id %}selected{% endif %}>{{ h.name }}</option>{% endfor %}</select>
+            <button class="btn-ghost">Filter</button>
+        </form>
+        {% if can_edit %}
+        <div class="d-flex gap-2">
+            <a href="{% url 'hostel:staff_attendance' %}" class="btn-ghost"><i class="fa-solid fa-user-check"></i> Staff Attendance</a>
+            <a href="{% url 'hostel:staff_add' %}" class="btn-theme"><i class="fa-solid fa-plus"></i> Add Staff</a>
+        </div>
+        {% endif %}
+    </div>
+    <div class="table-wrap"><table class="table-p">
+        <thead><tr><th>Code</th><th>Name</th><th>Role</th><th>Hostel</th><th>Shift &amp; Schedule</th><th>Phone</th><th>Status</th>{% if can_edit %}<th class="actions"></th>{% endif %}</tr></thead>
+        <tbody>
+        {% for s in page %}
+        <tr>
+            <td><strong>{{ s.employee_code }}</strong></td>
+            <td>{{ s.full_name }}<div class="small text-muted">{{ s.email }}</div></td>
+            <td>{{ s.get_staff_role_display }}</td>
+            <td>{{ s.hostel.name|default:"All Hostels" }}</td>
+            <td class="small">{{ s.get_shift_display }}<div class="text-muted">{{ s.duty_schedule }}</div></td>
+            <td>{{ s.phone }}</td>
+            <td>{% if s.is_active %}<span class="st st-True">Active</span>{% else %}<span class="st st-False">Inactive</span>{% endif %}</td>
+            {% if can_edit %}<td class="actions"><a href="{% url 'hostel:staff_edit' s.pk %}" class="btn-ghost btn-sm-p"><i class="fa-solid fa-pen"></i></a></td>{% endif %}
+        </tr>
+        {% empty %}<tr><td colspan="8" class="empty">No hostel staff records yet.</td></tr>{% endfor %}
+        </tbody>
+    </table></div>
+    {% include "portal/partials/pager.html" %}
+</div>
+{% endblock %}

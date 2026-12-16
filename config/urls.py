@@ -9,6 +9,7 @@ admin.site.site_title = "NCET CMS Admin"
 urlpatterns = [
     path("django-admin/", admin.site.urls),
     path("accounts/", include("accounts.urls")),
+    path("portal/hostel/", include("hostel.urls")),
     path("portal/", include("cms.urls")),
     path("api/", include("api.urls")),
     path("", include("website.urls")),

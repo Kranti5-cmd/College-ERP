@@ -1,4 +1,5 @@
 import json
+from decimal import Decimal
 
 from django.contrib import messages
 from django.contrib.auth import get_user_model
@@ -234,6 +235,12 @@ def student_detail(request, pk):
         messages.success(request, "Parent link updated.")
         return redirect("cms:student_detail", pk)
     subjects = m.Subject.objects.filter(course=student.course, semester=student.semester)
+    from hostel.models import HostelFee
+    from hostel.services import active_allocation_for
+    hostel_alloc = active_allocation_for(student)
+    hostel_fees = list(HostelFee.objects.filter(student=student).select_related("invoice"))
+    hostel_inv_ids = [hf.invoice_id for hf in hostel_fees if hf.invoice_id]
+    hostel_payments = m.Payment.objects.filter(invoice_id__in=hostel_inv_ids, status="success").select_related("invoice") if hostel_inv_ids else []
     return render(request, "portal/admission/student_detail.html", {
         "s": student,
         "attendance": student.attendance_percentage(),
@@ -243,6 +250,12 @@ def student_detail(request, pk):
         "backlogs": student.backlogs(),
         "parents": User.objects.filter(role=Role.PARENT) if can(request.user, "admission", FULL) else None,
         "can_edit": can(request.user, "admission", FULL),
+        "hostel_alloc": hostel_alloc,
+        "hostel_fees": hostel_fees,
+        "hostel_payments": hostel_payments,
+        "hostel_total_invoiced": sum((hf.net for hf in hostel_fees), Decimal("0")),
+        "hostel_total_paid": sum((hf.paid for hf in hostel_fees), Decimal("0")),
+        "hostel_total_due": sum((hf.balance for hf in hostel_fees), Decimal("0")),
     })
 
 

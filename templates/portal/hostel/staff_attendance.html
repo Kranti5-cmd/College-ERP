@@ -1,0 +1,36 @@
+{% extends "portal/base.html" %}
+{% block title %}Staff Attendance{% endblock %}
+{% block page_title %}Hostel Staff Daily Attendance{% endblock %}
+{% block content %}
+<div class="card-p">
+    <div class="toolbar">
+        <form method="get"><input type="date" name="date" value="{{ att_date|date:'Y-m-d' }}" class="form-control" onchange="this.form.submit()"><button class="btn-ghost">Load</button></form>
+        <a href="{% url 'hostel:staff_list' %}" class="btn-ghost">Back to Staff</a>
+    </div>
+    {% if rows %}
+    <form method="post">{% csrf_token %}
+        <input type="hidden" name="date" value="{{ att_date|date:'Y-m-d' }}">
+        <div class="table-wrap"><table class="table-p"><thead><tr><th>Code</th><th>Name</th><th>Role</th><th>Hostel</th><th>Status</th><th>Notes</th></tr></thead><tbody>
+        {% for r in rows %}
+        <tr>
+            <td>{{ r.staff.employee_code }}</td>
+            <td><strong>{{ r.staff.full_name }}</strong></td>
+            <td>{{ r.staff.get_staff_role_display }}</td>
+            <td>{{ r.staff.hostel.code|default:"All" }}</td>
+            <td>
+                <select name="st_{{ r.staff.pk }}" class="form-select form-select-sm w-auto">
+                    <option value="P" {% if not r.rec or r.rec.status == 'P' %}selected{% endif %}>Present</option>
+                    <option value="A" {% if r.rec and r.rec.status == 'A' %}selected{% endif %}>Absent</option>
+                    <option value="L" {% if r.rec and r.rec.status == 'L' %}selected{% endif %}>On Leave</option>
+                    <option value="H" {% if r.rec and r.rec.status == 'H' %}selected{% endif %}>Half Day</option>
+                </select>
+            </td>
+            <td><input name="notes_{{ r.staff.pk }}" value="{{ r.rec.notes|default:'' }}" class="form-control form-control-sm"></td>
+        </tr>
+        {% endfor %}
+        </tbody></table></div>
+        <button class="btn-theme mt-3"><i class="fa-solid fa-floppy-disk"></i> Save Staff Attendance</button>
+    </form>
+    {% else %}<div class="empty">No active hostel staff found.</div>{% endif %}
+</div>
+{% endblock %}

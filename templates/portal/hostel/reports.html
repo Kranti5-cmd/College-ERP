@@ -1,0 +1,53 @@
+{% extends "portal/base.html" %}
+{% block title %}Hostel Reports{% endblock %}
+{% block page_title %}Hostel Reports &amp; Exports{% endblock %}
+{% block content %}
+<div class="card-p">
+    <div class="toolbar">
+        <form method="get">
+            <select name="type" class="form-select" onchange="this.form.submit()">
+                {% for k, v in report_types %}<option value="{{ k }}" {% if k == rtype %}selected{% endif %}>{{ v }}</option>{% endfor %}
+            </select>
+            <select name="hostel" class="form-select" onchange="this.form.submit()">
+                <option value="">All Hostels</option>
+                {% for h in hostels %}<option value="{{ h.pk }}" {% if h.pk|stringformat:"s" == hostel_id %}selected{% endif %}>{{ h.name }}</option>{% endfor %}
+            </select>
+            <select name="block" class="form-select">
+                <option value="">All Blocks</option>
+                {% for b in blocks %}<option value="{{ b.pk }}" {% if b.pk|stringformat:"s" == block_id %}selected{% endif %}>{{ b }}</option>{% endfor %}
+            </select>
+            <select name="room_type" class="form-select">
+                <option value="">All Room Types</option>
+                {% for k, v in room_types %}<option value="{{ k }}" {% if k == room_type %}selected{% endif %}>{{ v }}</option>{% endfor %}
+            </select>
+            <input name="student" value="{{ student_q }}" class="form-control" placeholder="Roll no / Student…">
+            <select name="payment_status" class="form-select">
+                <option value="">All Payment Status</option>
+                <option value="Paid" {% if payment_status == 'Paid' %}selected{% endif %}>Paid</option>
+                <option value="Partially Paid" {% if payment_status == 'Partially Paid' %}selected{% endif %}>Partially Paid</option>
+                <option value="Pending" {% if payment_status == 'Pending' %}selected{% endif %}>Pending</option>
+                <option value="Overdue" {% if payment_status == 'Overdue' %}selected{% endif %}>Overdue</option>
+            </select>
+            <input type="number" name="month" min="1" max="12" value="{{ month_val }}" class="form-control" style="max-width:95px" placeholder="Month">
+            <input type="number" name="year" min="2020" max="2040" value="{{ year_val }}" class="form-control" style="max-width:95px" placeholder="Year">
+            <input type="date" name="from_date" value="{{ from_date }}" class="form-control" title="From Date">
+            <input type="date" name="to_date" value="{{ to_date }}" class="form-control" title="To Date">
+            <button class="btn-ghost"><i class="fa-solid fa-filter"></i> Apply</button>
+        </form>
+        <div class="d-flex gap-2">
+            <a href="?type={{ rtype }}&hostel={{ hostel_id }}&block={{ block_id }}&room_type={{ room_type }}&student={{ student_q|urlencode }}&payment_status={{ payment_status|urlencode }}&month={{ month_val }}&year={{ year_val }}&from_date={{ from_date }}&to_date={{ to_date }}&export=xlsx" class="btn-theme btn-ok"><i class="fa-solid fa-file-excel"></i> Export Excel (.xlsx)</a>
+            <a href="?type={{ rtype }}&hostel={{ hostel_id }}&block={{ block_id }}&room_type={{ room_type }}&student={{ student_q|urlencode }}&payment_status={{ payment_status|urlencode }}&month={{ month_val }}&year={{ year_val }}&from_date={{ from_date }}&to_date={{ to_date }}&export=pdf" class="btn-theme"><i class="fa-solid fa-file-pdf"></i> Export PDF</a>
+        </div>
+    </div>
+
+    <div class="card-head"><h2>{{ title }}</h2><span class="small text-muted">{{ rows|length }} record(s)</span></div>
+    <div class="table-wrap"><table class="table-p">
+        <thead><tr>{% for h in headers %}<th>{{ h }}</th>{% endfor %}</tr></thead>
+        <tbody>
+        {% for row in rows %}
+        <tr>{% for val in row %}<td>{{ val }}</td>{% endfor %}</tr>
+        {% empty %}<tr><td colspan="{{ headers|length }}" class="empty">No data found for the selected filters.</td></tr>{% endfor %}
+        </tbody>
+    </table></div>
+</div>
+{% endblock %}

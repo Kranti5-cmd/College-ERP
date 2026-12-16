@@ -1,0 +1,74 @@
+{% extends "portal/base.html" %}
+{% block title %}Leave &amp; Outpass{% endblock %}
+{% block page_title %}Hostel Leave &amp; Outpass Management{% endblock %}
+{% block content %}
+<div class="card-p mb-3">
+    <div class="toolbar">
+        <form method="get">
+            <input name="q" value="{{ q }}" class="form-control" placeholder="Request no / roll no / name…">
+            <select name="hostel" class="form-select" onchange="this.form.submit()">
+                <option value="">All Hostels</option>
+                {% for h in hostels %}<option value="{{ h.pk }}" {% if h.pk|stringformat:"s" == hostel_id %}selected{% endif %}>{{ h.name }}</option>{% endfor %}
+            </select>
+            <select name="status" class="form-select" onchange="this.form.submit()">
+                <option value="">All Statuses</option>
+                {% for k, v in statuses %}<option value="{{ k }}" {% if k == status %}selected{% endif %}>{{ v }}</option>{% endfor %}
+            </select>
+            <button class="btn-ghost">Filter</button>
+        </form>
+        <a href="{% url 'hostel:gate_desk' %}" class="btn-theme"><i class="fa-solid fa-shield-halved"></i> Gate Verification Desk</a>
+    </div>
+    <div class="table-wrap"><table class="table-p">
+        <thead><tr><th>Req No</th><th>Student</th><th>Type</th><th>Dates</th><th>Destination</th><th>Parent Contact</th><th>Status</th>{% if can_decide %}<th class="actions">Decision</th>{% endif %}</tr></thead>
+        <tbody>
+        {% for l in page %}
+        <tr>
+            <td><strong>{{ l.request_no }}</strong></td>
+            <td>{{ l.student.user.display_name }}<div class="small text-muted">{{ l.student.roll_no }} · {{ l.hostel.code }}</div></td>
+            <td>{{ l.get_leave_type_display }}</td>
+            <td class="small">{{ l.from_date|date:"d M H:i" }}<br>→ {{ l.to_date|date:"d M H:i" }}</td>
+            <td>{{ l.destination }}<div class="small text-muted">{{ l.reason|truncatechars:40 }}</div></td>
+            <td>{{ l.parent_contact }}</td>
+            <td><span class="st st-{{ l.status }}">{{ l.get_status_display }}</span></td>
+            {% if can_decide %}
+            <td class="actions">
+                {% if l.status == 'pending' %}
+                <form method="post" action="{% url 'hostel:leave_decide' l.pk 'approve' %}" class="d-inline">{% csrf_token %}<button class="btn-theme btn-ok btn-sm-p">Approve</button></form>
+                <form method="post" action="{% url 'hostel:leave_decide' l.pk 'reject' %}" class="d-inline">{% csrf_token %}<button class="btn-ghost btn-danger-p btn-sm-p">Reject</button></form>
+                {% else %}<span class="small text-muted">{{ l.reviewed_by.display_name|default:"—" }}</span>{% endif %}
+            </td>
+            {% endif %}
+        </tr>
+        {% empty %}<tr><td colspan="8" class="empty">No hostel leave requests found.</td></tr>{% endfor %}
+        </tbody>
+    </table></div>
+    {% include "portal/partials/pager.html" %}
+</div>
+
+<div class="card-p">
+    <div class="card-head"><h2>Recent Outpasses (Day &amp; Leave Passes)</h2></div>
+    <div class="table-wrap"><table class="table-p">
+        <thead><tr><th>Pass No</th><th>Student</th><th>Type</th><th>Destination</th><th>Expected Return</th><th>Status</th>{% if can_decide %}<th class="actions">Action</th>{% endif %}</tr></thead>
+        <tbody>
+        {% for o in outpasses %}
+        <tr>
+            <td><strong>{{ o.pass_no }}</strong></td>
+            <td>{{ o.student.user.display_name }} ({{ o.student.roll_no }})</td>
+            <td>{{ o.get_pass_type_display }}</td>
+            <td>{{ o.destination }}</td>
+            <td class="small">{{ o.expected_return_at|date:"d M Y H:i" }}</td>
+            <td><span class="st st-{{ o.status }}">{{ o.get_status_display }}</span></td>
+            {% if can_decide %}
+            <td class="actions">
+                {% if o.status == 'pending' %}
+                <form method="post" action="{% url 'hostel:outpass_decide' o.pk 'approve' %}" class="d-inline">{% csrf_token %}<button class="btn-theme btn-ok btn-sm-p">Approve</button></form>
+                <form method="post" action="{% url 'hostel:outpass_decide' o.pk 'reject' %}" class="d-inline">{% csrf_token %}<button class="btn-ghost btn-danger-p btn-sm-p">Reject</button></form>
+                {% endif %}
+            </td>
+            {% endif %}
+        </tr>
+        {% empty %}<tr><td colspan="7" class="empty">No outpasses found.</td></tr>{% endfor %}
+        </tbody>
+    </table></div>
+</div>
+{% endblock %}

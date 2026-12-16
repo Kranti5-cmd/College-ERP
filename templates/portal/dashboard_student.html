@@ -59,6 +59,32 @@
         </div>
         {% if s.job_apps %}<hr><h4 class="h6">Placement Applications</h4>{% for a in s.job_apps %}<div class="d-flex justify-content-between py-1"><span>{{ a.job.company.name }} — {{ a.job.title }}</span><span class="st st-{{ a.stage }}">{{ a.get_stage_display }}</span></div>{% endfor %}{% endif %}
     </div></div>
+    <div class="col-12"><div class="card-p">
+        <div class="card-head">
+            <h3><i class="fa-solid fa-hotel me-2 text-danger"></i>Hostel Accommodation</h3>
+            <a href="{% url 'hostel:my_hostel' %}?ward={{ s.student.pk }}" class="btn-ghost btn-sm-p">Open Hostel Portal</a>
+        </div>
+        {% if s.hostel_alloc %}
+        <div class="row g-3 align-items-center">
+            <div class="col-md-4"><div class="small text-muted">Hostel &amp; Room</div><strong>{{ s.hostel_alloc.hostel.name }}</strong> · {{ s.hostel_alloc.room.block.name }} · Room {{ s.hostel_alloc.room.room_number }} · Bed {{ s.hostel_alloc.bed.bed_number }}</div>
+            <div class="col-6 col-md-2"><div class="small text-muted">Admission No</div><strong>{{ s.hostel_alloc.admission_no }}</strong></div>
+            <div class="col-6 col-md-2"><div class="small text-muted">Hostel Attendance</div><strong>{{ s.hostel_att_pct|default:"—" }}{% if s.hostel_att_pct is not None %}%{% endif %}</strong></div>
+            <div class="col-6 col-md-2"><div class="small text-muted">Hostel Fee Due</div><strong>₹{{ s.hostel_fee_due|floatformat:0|intcomma }}</strong></div>
+            <div class="col-6 col-md-2 text-md-end"><span class="st st-{{ s.hostel_alloc.status }}">{{ s.hostel_alloc.get_status_display }}</span></div>
+        </div>
+        <div class="d-flex flex-wrap gap-2 mt-3">
+            <a href="{% url 'hostel:my_leaves' %}?ward={{ s.student.pk }}" class="btn-ghost btn-sm-p"><i class="fa-solid fa-person-walking-luggage"></i> Leave / Outpass</a>
+            <a href="{% url 'hostel:my_mess' %}?ward={{ s.student.pk }}" class="btn-ghost btn-sm-p"><i class="fa-solid fa-utensils"></i> Mess Menu</a>
+            <a href="{% url 'hostel:my_fees' %}?ward={{ s.student.pk }}" class="btn-ghost btn-sm-p"><i class="fa-solid fa-indian-rupee-sign"></i> Hostel Fees</a>
+            {% if user.role == 'student' %}<a href="{% url 'hostel:my_complaints' %}" class="btn-ghost btn-sm-p"><i class="fa-solid fa-screwdriver-wrench"></i> Complaints</a>{% endif %}
+        </div>
+        {% else %}
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+            <span class="text-muted small">No active hostel room allocation.</span>
+            {% if user.role == 'student' %}<a href="{% url 'hostel:apply' %}" class="btn-theme btn-sm-p"><i class="fa-solid fa-plus"></i> Apply for Hostel</a>{% endif %}
+        </div>
+        {% endif %}
+    </div></div>
 </div>
 {% endfor %}
 

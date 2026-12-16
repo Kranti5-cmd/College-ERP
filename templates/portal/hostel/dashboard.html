@@ -1,0 +1,66 @@
+{% extends "portal/base.html" %}
+{% load humanize %}
+{% block title %}Hostel Dashboard{% endblock %}
+{% block page_title %}Hostel Management Dashboard{% endblock %}
+{% block crumb %}Live operations, capacity, attendance, finance &amp; security overview{% endblock %}
+{% block content %}
+<div class="row g-3 mb-3">
+    <div class="col-6 col-md-4 col-xl-2"><div class="card-p"><div class="stat"><div class="ico"><i class="fa-solid fa-hotel"></i></div><div><div class="val">{{ total_hostels }}</div><div class="lbl">Hostels</div></div></div></div></div>
+    <div class="col-6 col-md-4 col-xl-2"><div class="card-p"><div class="stat"><div class="ico blue"><i class="fa-solid fa-door-open"></i></div><div><div class="val">{{ total_rooms }}</div><div class="lbl">Rooms</div></div></div></div></div>
+    <div class="col-6 col-md-4 col-xl-2"><div class="card-p"><div class="stat"><div class="ico blue"><i class="fa-solid fa-bed"></i></div><div><div class="val">{{ total_beds }}</div><div class="lbl">Total Beds</div></div></div></div></div>
+    <div class="col-6 col-md-4 col-xl-2"><div class="card-p"><div class="stat"><div class="ico green"><i class="fa-solid fa-user-check"></i></div><div><div class="val">{{ occupied_beds }}</div><div class="lbl">Occupied Beds</div></div></div></div></div>
+    <div class="col-6 col-md-4 col-xl-2"><div class="card-p"><div class="stat"><div class="ico amber"><i class="fa-solid fa-bed-pulse"></i></div><div><div class="val">{{ available_beds }}</div><div class="lbl">Available Beds</div></div></div></div></div>
+    <div class="col-6 col-md-4 col-xl-2"><div class="card-p"><div class="stat"><div class="ico"><i class="fa-solid fa-users"></i></div><div><div class="val">{{ total_students }}</div><div class="lbl">Hostel Students</div></div></div></div></div>
+    <div class="col-6 col-md-4 col-xl-2"><div class="card-p"><div class="stat"><div class="ico blue"><i class="fa-solid fa-mars"></i></div><div><div class="val">{{ boys_students }}</div><div class="lbl">Boys Hostel</div></div></div></div></div>
+    <div class="col-6 col-md-4 col-xl-2"><div class="card-p"><div class="stat"><div class="ico"><i class="fa-solid fa-venus"></i></div><div><div class="val">{{ girls_students }}</div><div class="lbl">Girls Hostel</div></div></div></div></div>
+    <div class="col-6 col-md-4 col-xl-2"><div class="card-p"><div class="stat"><div class="ico amber"><i class="fa-solid fa-indian-rupee-sign"></i></div><div><div class="val">₹{{ pending_fees|floatformat:0|intcomma }}</div><div class="lbl">Pending Fees</div></div></div></div></div>
+    <div class="col-6 col-md-4 col-xl-2"><div class="card-p"><div class="stat"><div class="ico green"><i class="fa-solid fa-clipboard-user"></i></div><div><div class="val">{{ today_att_pct|default:"—" }}{% if today_att_pct is not None %}%{% endif %}</div><div class="lbl">Today Attendance</div></div></div></div></div>
+    <div class="col-6 col-md-4 col-xl-2"><div class="card-p"><div class="stat"><div class="ico amber"><i class="fa-solid fa-person-walking-luggage"></i></div><div><div class="val">{{ pending_leaves }}</div><div class="lbl">Pending Leaves</div></div></div></div></div>
+    <div class="col-6 col-md-4 col-xl-2"><div class="card-p"><div class="stat"><div class="ico"><i class="fa-solid fa-screwdriver-wrench"></i></div><div><div class="val">{{ pending_complaints }}</div><div class="lbl">Open Complaints</div></div></div></div></div>
+    <div class="col-6 col-md-4 col-xl-2"><div class="card-p"><div class="stat"><div class="ico blue"><i class="fa-solid fa-id-card-clip"></i></div><div><div class="val">{{ active_visitors }}</div><div class="lbl">Active Visitors</div></div></div></div></div>
+</div>
+
+{% if emergency_alerts %}
+<div class="card-p mb-3 border-danger">
+    <div class="card-head"><h2 class="text-danger"><i class="fa-solid fa-triangle-exclamation me-2"></i>Emergency Alerts</h2><a href="{% url 'hostel:notice_list' %}" class="small">Manage</a></div>
+    {% for n in emergency_alerts %}
+    <div class="alert alert-danger mb-2"><strong>{{ n.title }}</strong> {% if n.hostel %}<span class="badge bg-dark ms-1">{{ n.hostel.code }}</span>{% endif %}<div class="small mt-1">{{ n.body }}</div></div>
+    {% endfor %}
+</div>
+{% endif %}
+
+<div class="row g-3 mb-3">
+    <div class="col-lg-6"><div class="card-p"><div class="card-head"><h2>Hostel Occupancy</h2><a href="{% url 'hostel:hostel_list' %}" class="small">View hostels</a></div><div class="chart-box"><canvas id="cHostelOcc"></canvas></div></div></div>
+    <div class="col-lg-6"><div class="card-p"><div class="card-head"><h2>Monthly Hostel Fee Collection (₹)</h2><a href="{% url 'hostel:fee_list' %}" class="small">Fees</a></div><div class="chart-box"><canvas id="cHostelFee"></canvas></div></div></div>
+    <div class="col-lg-6"><div class="card-p"><div class="card-head"><h2>Attendance Breakdown</h2><a href="{% url 'hostel:attendance_report' %}" class="small">Reports</a></div><div class="chart-box"><canvas id="cHostelAtt"></canvas></div></div></div>
+    <div class="col-lg-6"><div class="card-p"><div class="card-head"><h2>Complaints by Category</h2><a href="{% url 'hostel:complaint_list' %}" class="small">Tickets</a></div><div class="chart-box"><canvas id="cHostelComp"></canvas></div></div></div>
+</div>
+
+<div class="row g-3">
+    <div class="col-lg-6"><div class="card-p">
+        <div class="card-head"><h2>Recent Hostel Admissions</h2><a href="{% url 'hostel:allocation_list' %}" class="small">All allocations</a></div>
+        <div class="table-wrap"><table class="table-p"><thead><tr><th>Adm No</th><th>Student</th><th>Hostel / Bed</th><th>Status</th></tr></thead><tbody>
+        {% for a in recent_admissions %}<tr><td>{{ a.admission_no }}</td><td>{{ a.student.user.display_name }}<div class="small text-muted">{{ a.student.roll_no }}</div></td><td>{{ a.hostel.code }} · {{ a.room.room_number }}/{{ a.bed.bed_number }}</td><td><span class="st st-{{ a.status }}">{{ a.get_status_display }}</span></td></tr>{% empty %}<tr><td colspan="4" class="empty">No hostel admissions yet.</td></tr>{% endfor %}
+        </tbody></table></div>
+    </div></div>
+    <div class="col-lg-6"><div class="card-p">
+        <div class="card-head"><h2>Recent Visitor Activity</h2><a href="{% url 'hostel:visitor_list' %}" class="small">Visitors</a></div>
+        <div class="table-wrap"><table class="table-p"><thead><tr><th>Pass</th><th>Visitor</th><th>Student</th><th>Status</th></tr></thead><tbody>
+        {% for v in recent_visitors %}<tr><td>{{ v.visitor_pass_no }}</td><td>{{ v.visitor_name }}<div class="small text-muted">{{ v.relationship }}</div></td><td>{{ v.student.roll_no }}</td><td><span class="st st-{{ v.approval_status }}">{{ v.get_approval_status_display }}</span></td></tr>{% empty %}<tr><td colspan="4" class="empty">No visitor logs yet.</td></tr>{% endfor %}
+        </tbody></table></div>
+    </div></div>
+    <div class="col-12"><div class="card-p">
+        <div class="card-head"><h2>Important Announcements</h2><a href="{% url 'hostel:notice_list' %}" class="small">All notices</a></div>
+        {% for n in announcements %}<div class="border-bottom py-2"><div class="d-flex justify-content-between"><strong>{{ n.title }}</strong><span class="small text-muted">{{ n.created_at|date:"d M Y" }} · {{ n.get_category_display }}</span></div><div class="small text-muted">{{ n.body|truncatechars:180 }}</div></div>{% empty %}<div class="empty">No hostel announcements yet.</div>{% endfor %}
+    </div></div>
+</div>
+{% endblock %}
+{% block extra_js %}
+<script>
+const HC = {{ charts|safe }};
+drawChart("cHostelOcc", "bar", HC.occupancy.labels, [{label: "Occupied", data: HC.occupancy.occupied, backgroundColor: "#D3224D"}, {label: "Available", data: HC.occupancy.available, backgroundColor: "#1f9d55"}]);
+drawChart("cHostelFee", "line", HC.feeMonthly.labels, [{label: "Collected ₹", data: HC.feeMonthly.data}]);
+drawChart("cHostelAtt", "doughnut", HC.attendance.labels, [{label: "Records", data: HC.attendance.data}]);
+drawChart("cHostelComp", "bar", HC.complaints.labels, [{label: "Complaints", data: HC.complaints.data, backgroundColor: "#2563eb"}]);
+</script>
+{% endblock %}

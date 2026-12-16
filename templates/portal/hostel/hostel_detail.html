@@ -1,0 +1,79 @@
+{% extends "portal/base.html" %}
+{% load humanize %}
+{% block title %}{{ hostel.name }}{% endblock %}
+{% block page_title %}{{ hostel.name }} ({{ hostel.code }}){% endblock %}
+{% block crumb %}<a href="{% url 'hostel:hostel_list' %}">Hostels</a> / {{ hostel.get_hostel_type_display }}{% endblock %}
+{% block content %}
+<div class="row g-3 mb-3">
+    <div class="col-6 col-md-3"><div class="card-p"><div class="stat"><div class="ico blue"><i class="fa-solid fa-door-open"></i></div><div><div class="val">{{ hostel.total_rooms }}</div><div class="lbl">Rooms</div></div></div></div></div>
+    <div class="col-6 col-md-3"><div class="card-p"><div class="stat"><div class="ico"><i class="fa-solid fa-bed"></i></div><div><div class="val">{{ hostel.total_beds }}</div><div class="lbl">Total Beds</div></div></div></div></div>
+    <div class="col-6 col-md-3"><div class="card-p"><div class="stat"><div class="ico green"><i class="fa-solid fa-user-check"></i></div><div><div class="val">{{ hostel.occupied_beds }}</div><div class="lbl">Occupied</div></div></div></div></div>
+    <div class="col-6 col-md-3"><div class="card-p"><div class="stat"><div class="ico amber"><i class="fa-solid fa-bed-pulse"></i></div><div><div class="val">{{ hostel.available_beds }}</div><div class="lbl">Available</div></div></div></div></div>
+</div>
+
+<div class="card-p mb-3">
+    <div class="card-head">
+        <h2>Blocks &amp; Floors</h2>
+        {% if can_edit %}
+        <div class="d-flex gap-2">
+            <a href="{% url 'hostel:block_add' %}?hostel={{ hostel.pk }}" class="btn-ghost btn-sm-p"><i class="fa-solid fa-plus"></i> Add Block</a>
+            <a href="{% url 'hostel:floor_add' %}" class="btn-ghost btn-sm-p"><i class="fa-solid fa-layer-group"></i> Add Floor</a>
+            <a href="{% url 'hostel:room_add' %}" class="btn-theme btn-sm-p"><i class="fa-solid fa-door-open"></i> Add Room</a>
+        </div>
+        {% endif %}
+    </div>
+    <div class="row g-2">
+    {% for b in blocks %}
+        <div class="col-md-6"><div class="border rounded p-3">
+            <div class="d-flex justify-content-between align-items-center">
+                <strong>{{ b.name }} ({{ b.code }})</strong>
+                {% if can_edit %}<a href="{% url 'hostel:floor_add' %}?block={{ b.pk }}" class="btn-ghost btn-sm-p">+ Floor</a>{% endif %}
+            </div>
+            <div class="small text-muted mb-2">Warden: {{ b.warden.display_name|default:"—" }}</div>
+            <div class="d-flex flex-wrap gap-1">
+                {% for fl in b.floors.all %}<span class="badge bg-light text-dark border">{{ fl.label }} ({{ fl.rooms.count }} rooms)</span>{% empty %}<span class="small text-muted">No floors added</span>{% endfor %}
+            </div>
+        </div></div>
+    {% empty %}<div class="empty">No blocks configured yet.</div>{% endfor %}
+    </div>
+</div>
+
+<div class="card-p">
+    <div class="card-head"><h2>Rooms</h2></div>
+    <div class="toolbar">
+        <form method="get">
+            <input name="q" value="{{ q }}" class="form-control" placeholder="Search room number…">
+            <select name="room_type" class="form-select" onchange="this.form.submit()">
+                <option value="">All Room Types</option>
+                {% for k, v in room_types %}<option value="{{ k }}" {% if k == room_type %}selected{% endif %}>{{ v }}</option>{% endfor %}
+            </select>
+            <select name="status" class="form-select" onchange="this.form.submit()">
+                <option value="">All Statuses</option>
+                {% for k, v in room_statuses %}<option value="{{ k }}" {% if k == status %}selected{% endif %}>{{ v }}</option>{% endfor %}
+            </select>
+            <button class="btn-ghost">Filter</button>
+        </form>
+    </div>
+    <div class="table-wrap"><table class="table-p">
+        <thead><tr><th>Room Code</th><th>Block / Floor</th><th>Category</th><th>Type</th><th>Beds (Occ/Cap)</th><th>Rent/Mo</th><th>Status</th><th class="actions">Actions</th></tr></thead>
+        <tbody>
+        {% for r in page %}
+        <tr>
+            <td><a href="{% url 'hostel:room_detail' r.pk %}"><strong>{{ r.room_code }}</strong></a></td>
+            <td>{{ r.block.name }} · {{ r.floor.label }}</td>
+            <td>{{ r.get_category_display }}</td>
+            <td>{{ r.get_room_type_display }}</td>
+            <td>{{ r.occupied_beds_count }} / {{ r.capacity }} ({{ r.available_beds_count }} free)</td>
+            <td>₹{{ r.monthly_rent|intcomma }}</td>
+            <td><span class="st st-{{ r.status }}">{{ r.get_status_display }}</span></td>
+            <td class="actions">
+                <a href="{% url 'hostel:room_detail' r.pk %}" class="btn-ghost btn-sm-p">Beds</a>
+                {% if can_edit %}<a href="{% url 'hostel:room_edit' r.pk %}" class="btn-ghost btn-sm-p"><i class="fa-solid fa-pen"></i></a>{% endif %}
+            </td>
+        </tr>
+        {% empty %}<tr><td colspan="8" class="empty">No rooms match the selected filters.</td></tr>{% endfor %}
+        </tbody>
+    </table></div>
+    {% include "portal/partials/pager.html" %}
+</div>
+{% endblock %}

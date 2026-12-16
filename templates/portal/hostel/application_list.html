@@ -1,0 +1,40 @@
+{% extends "portal/base.html" %}
+{% block title %}Hostel Applications{% endblock %}
+{% block page_title %}Hostel Admission Applications{% endblock %}
+{% block content %}
+<div class="card-p">
+    <div class="toolbar">
+        <form method="get">
+            <input name="q" value="{{ q }}" class="form-control" placeholder="Search app no / roll no / name…">
+            <select name="hostel" class="form-select" onchange="this.form.submit()">
+                <option value="">All Hostels</option>
+                {% for h in hostels %}<option value="{{ h.pk }}" {% if h.pk|stringformat:"s" == hostel_id %}selected{% endif %}>{{ h.name }}</option>{% endfor %}
+            </select>
+            <select name="status" class="form-select" onchange="this.form.submit()">
+                <option value="">All Statuses</option>
+                {% for k, v in statuses %}<option value="{{ k }}" {% if k == status %}selected{% endif %}>{{ v }}</option>{% endfor %}
+            </select>
+            <button class="btn-ghost">Filter</button>
+        </form>
+        {% if can_edit %}<a href="{% url 'hostel:apply' %}" class="btn-theme"><i class="fa-solid fa-plus"></i> New Application</a>{% endif %}
+    </div>
+    <div class="table-wrap"><table class="table-p">
+        <thead><tr><th>App No</th><th>Student</th><th>Course</th><th>Preferred Hostel</th><th>Room Type</th><th>Verified (Stu / Fee)</th><th>Status</th><th class="actions"></th></tr></thead>
+        <tbody>
+        {% for a in page %}
+        <tr>
+            <td><strong>{{ a.application_no }}</strong></td>
+            <td>{{ a.student.user.display_name }}<div class="small text-muted">{{ a.student.roll_no }}</div></td>
+            <td>{{ a.student.course.code }}</td>
+            <td>{{ a.preferred_hostel.name|default:"Any" }}</td>
+            <td>{{ a.get_preferred_room_type_display }}</td>
+            <td>{% if a.student_verified %}<span class="st st-True">Yes</span>{% else %}<span class="st st-False">No</span>{% endif %} / {% if a.fee_verified %}<span class="st st-True">Yes</span>{% else %}<span class="st st-False">No</span>{% endif %}</td>
+            <td><span class="st st-{{ a.status }}">{{ a.get_status_display }}</span></td>
+            <td class="actions"><a href="{% url 'hostel:application_detail' a.pk %}" class="btn-ghost btn-sm-p">Review / Allocate</a></td>
+        </tr>
+        {% empty %}<tr><td colspan="8" class="empty"><i class="fa-solid fa-file-signature"></i>No hostel applications found.</td></tr>{% endfor %}
+        </tbody>
+    </table></div>
+    {% include "portal/partials/pager.html" %}
+</div>
+{% endblock %}

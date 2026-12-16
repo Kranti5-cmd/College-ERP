@@ -1,0 +1,84 @@
+{% extends "portal/base.html" %}
+{% load humanize %}
+{% block title %}Hostel Finance &amp; Revenue{% endblock %}
+{% block page_title %}Hostel Finance &amp; Revenue Dashboard{% endblock %}
+{% block crumb %}Live revenue, collections, dues &amp; automated monthly billing{% endblock %}
+{% block content %}
+<div class="row g-3 mb-3">
+    <div class="col-6 col-md-4 col-xl-3"><div class="card-p"><div class="stat"><div class="ico blue"><i class="fa-solid fa-users"></i></div><div><div class="val">{{ total_students }}</div><div class="lbl">Active Hostel Students</div></div></div></div></div>
+    <div class="col-6 col-md-4 col-xl-3"><div class="card-p"><div class="stat"><div class="ico green"><i class="fa-solid fa-door-closed"></i></div><div><div class="val">{{ occupied_rooms }} / {{ vacant_rooms }}</div><div class="lbl">Occupied / Vacant Rooms</div></div></div></div></div>
+    <div class="col-6 col-md-4 col-xl-3"><div class="card-p"><div class="stat"><div class="ico amber"><i class="fa-solid fa-calendar-day"></i></div><div><div class="val">₹{{ expected_monthly|floatformat:0|intcomma }}</div><div class="lbl">Expected Monthly Fee</div></div></div></div></div>
+    <div class="col-6 col-md-4 col-xl-3"><div class="card-p"><div class="stat"><div class="ico green"><i class="fa-solid fa-percent"></i></div><div><div class="val">{{ collection_pct }}%</div><div class="lbl">Collection Rate</div></div></div></div></div>
+    <div class="col-6 col-md-4 col-xl-3"><div class="card-p"><div class="stat"><div class="ico blue"><i class="fa-solid fa-file-invoice-dollar"></i></div><div><div class="val">₹{{ total_billed|floatformat:0|intcomma }}</div><div class="lbl">Total Billed (Net)</div></div></div></div></div>
+    <div class="col-6 col-md-4 col-xl-3"><div class="card-p"><div class="stat"><div class="ico green"><i class="fa-solid fa-indian-rupee-sign"></i></div><div><div class="val">₹{{ total_collected|floatformat:0|intcomma }}</div><div class="lbl">Total Collected</div></div></div></div></div>
+    <div class="col-6 col-md-4 col-xl-3"><div class="card-p"><div class="stat"><div class="ico amber"><i class="fa-solid fa-hourglass-half"></i></div><div><div class="val">₹{{ pending_amount|floatformat:0|intcomma }}</div><div class="lbl">Pending (Not Overdue)</div></div></div></div></div>
+    <div class="col-6 col-md-4 col-xl-3"><div class="card-p"><div class="stat"><div class="ico"><i class="fa-solid fa-triangle-exclamation"></i></div><div><div class="val">₹{{ overdue_amount|floatformat:0|intcomma }}</div><div class="lbl">Overdue Amount</div></div></div></div></div>
+</div>
+
+{% if can_edit %}
+<div class="card-p mb-3">
+    <div class="card-head">
+        <h2>Automated Monthly Billing &amp; Actions</h2>
+        <div class="d-flex flex-wrap gap-2">
+            <a href="{% url 'hostel:room_fee_setup' %}" class="btn-ghost btn-sm-p"><i class="fa-solid fa-sliders"></i> Room Fee Setup</a>
+            <a href="{% url 'hostel:fee_list' %}" class="btn-ghost btn-sm-p"><i class="fa-solid fa-list"></i> All Invoices</a>
+            <a href="{% url 'hostel:fee_manual' %}" class="btn-ghost btn-sm-p"><i class="fa-solid fa-plus"></i> Assign Fee / Fine</a>
+        </div>
+    </div>
+    <form method="post" action="{% url 'hostel:run_monthly_billing' %}" class="row g-2 align-items-end">{% csrf_token %}
+        <input type="hidden" name="next" value="hostel:finance_dashboard">
+        <div class="col-md-3">
+            <label>Target Month (optional — leave blank for due cycles)</label>
+            <input type="month" name="billing_month" value="{{ default_month }}" class="form-control">
+        </div>
+        <div class="col-md-3">
+            <label>Hostel</label>
+            <select name="hostel" class="form-select">
+                <option value="">All Active Hostels</option>
+                {% for h in hostels %}<option value="{{ h.pk }}">{{ h.name }}</option>{% endfor %}
+            </select>
+        </div>
+        <div class="col-md-3"><button class="btn-theme w-100"><i class="fa-solid fa-bolt"></i> Generate Monthly Invoices</button></div>
+    </form>
+</div>
+{% endif %}
+
+<div class="row g-3 mb-3">
+    <div class="col-lg-6"><div class="card-p"><div class="card-head"><h2>Month-Wise Revenue (₹)</h2></div><div class="chart-box"><canvas id="cRevMonth"></canvas></div></div></div>
+    <div class="col-lg-6"><div class="card-p"><div class="card-head"><h2>Room-Sharing-Wise Revenue (₹)</h2></div><div class="chart-box"><canvas id="cRevSharing"></canvas></div></div></div>
+</div>
+
+<div class="row g-3 mb-3">
+    <div class="col-lg-7"><div class="card-p">
+        <div class="card-head"><h2>Room Sharing Revenue Breakdown</h2></div>
+        <div class="table-wrap"><table class="table-p">
+            <thead><tr><th>Room Type</th><th>Students</th><th>Expected / Mo</th><th>Total Billed</th><th>Collected</th><th>Pending</th></tr></thead>
+            <tbody>
+            {% for r in sharing_rows %}
+            <tr><td><strong>{{ r.label }}</strong></td><td>{{ r.students }}</td><td>₹{{ r.expected_monthly|intcomma }}</td><td>₹{{ r.billed|intcomma }}</td><td class="text-success">₹{{ r.collected|intcomma }}</td><td class="text-danger">₹{{ r.pending|intcomma }}</td></tr>
+            {% empty %}<tr><td colspan="6" class="empty">No room allocations or fee data yet.</td></tr>{% endfor %}
+            </tbody>
+        </table></div>
+    </div></div>
+
+    <div class="col-lg-5"><div class="card-p">
+        <div class="card-head"><h2>Collection Summary (Daily / Monthly / Yearly)</h2></div>
+        <div class="row g-2 mb-3">
+            <div class="col-4"><div class="border rounded p-2 text-center"><div class="small text-muted">Today</div><strong>₹{{ daily_total|floatformat:0|intcomma }}</strong></div></div>
+            <div class="col-4"><div class="border rounded p-2 text-center"><div class="small text-muted">This Month</div><strong>₹{{ monthly_total|floatformat:0|intcomma }}</strong></div></div>
+            <div class="col-4"><div class="border rounded p-2 text-center"><div class="small text-muted">This Year</div><strong>₹{{ yearly_total|floatformat:0|intcomma }}</strong></div></div>
+        </div>
+        <h3 class="h6">Recent Daily Collections</h3>
+        <div class="table-wrap"><table class="table-p"><thead><tr><th>Date</th><th class="text-end">Collected</th></tr></thead><tbody>
+        {% for d in daily_series %}<tr><td class="small">{{ d.d|date:"d M Y" }}</td><td class="text-end"><strong>₹{{ d.total|intcomma }}</strong></td></tr>{% empty %}<tr><td colspan="2" class="empty">No collections yet.</td></tr>{% endfor %}
+        </tbody></table></div>
+    </div></div>
+</div>
+{% endblock %}
+{% block extra_js %}
+<script>
+const FC = {{ charts|safe }};
+drawChart("cRevMonth", "bar", FC.monthlyRevenue.labels, [{label: "Collected ₹", data: FC.monthlyRevenue.data, backgroundColor: "#1f9d55"}]);
+drawChart("cRevSharing", "bar", FC.sharingRevenue.labels, [{label: "Collected ₹", data: FC.sharingRevenue.collected, backgroundColor: "#1f9d55"}, {label: "Pending ₹", data: FC.sharingRevenue.pending, backgroundColor: "#D3224D"}]);
+</script>
+{% endblock %}

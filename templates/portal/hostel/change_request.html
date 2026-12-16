@@ -1,0 +1,30 @@
+{% extends "portal/base.html" %}
+{% block title %}Process Change Request{% endblock %}
+{% block page_title %}{{ cr.get_request_type_display }} — {{ cr.student.roll_no }}{% endblock %}
+{% block crumb %}<a href="{% url 'hostel:allocation_list' %}">Allocations</a> / Change Request{% endblock %}
+{% block content %}
+<div class="card-p" style="max-width:780px">
+    <div class="small mb-3">
+        <p class="mb-1"><strong>Student:</strong> {{ cr.student.user.display_name }} ({{ cr.student.roll_no }})</p>
+        <p class="mb-1"><strong>Current Allocation:</strong> {{ cr.current_allocation.hostel.name }} · {{ cr.current_allocation.bed.bed_code }}</p>
+        <p class="mb-1"><strong>Target Preference:</strong> {{ cr.target_hostel|default:"Same Hostel" }} · {{ cr.get_target_room_type_display|default:"Any Type" }}</p>
+        <p class="mb-0"><strong>Reason:</strong> {{ cr.reason }}</p>
+    </div>
+    <form method="post">{% csrf_token %}
+        <div class="mb-2">
+            <label>Target Available Bed (required to approve)</label>
+            <select name="bed" class="form-select">
+                <option value="">— Select Available Bed —</option>
+                {% for b in avail_beds %}<option value="{{ b.pk }}">{{ b.bed_code }} ({{ b.room.hostel.name }} · {{ b.room.get_room_type_display }})</option>{% endfor %}
+            </select>
+        </div>
+        <div class="mb-2"><label>Academic Year</label><input name="academic_year" value="{{ cr.current_allocation.academic_year }}" class="form-control"></div>
+        <div class="mb-3"><label>Remarks</label><input name="remarks" class="form-control" placeholder="Approval / rejection note"></div>
+        <div class="d-flex gap-2">
+            <button name="decision" value="approve" class="btn-theme btn-ok"><i class="fa-solid fa-check"></i> Approve &amp; Reallocate</button>
+            <button name="decision" value="reject" class="btn-ghost btn-danger-p"><i class="fa-solid fa-xmark"></i> Reject</button>
+            <a href="{% url 'hostel:allocation_list' %}" class="btn-ghost">Cancel</a>
+        </div>
+    </form>
+</div>
+{% endblock %}

@@ -1,0 +1,66 @@
+{% extends "portal/base.html" %}
+{% block title %}Hostel Attendance{% endblock %}
+{% block page_title %}Daily Hostel Attendance &amp; Roll Call{% endblock %}
+{% block content %}
+<div class="card-p mb-3">
+    <div class="toolbar">
+        <form method="get">
+            <select name="hostel" class="form-select" onchange="this.form.submit()">
+                {% for h in hostels %}<option value="{{ h.pk }}" {% if hostel and h.pk == hostel.pk %}selected{% endif %}>{{ h.name }} ({{ h.code }})</option>{% endfor %}
+            </select>
+            <input type="date" name="date" value="{{ att_date|date:'Y-m-d' }}" class="form-control" onchange="this.form.submit()">
+            <select name="session" class="form-select" onchange="this.form.submit()">
+                {% for k, v in sessions %}<option value="{{ k }}" {% if k == session_type %}selected{% endif %}>{{ v }}</option>{% endfor %}
+            </select>
+            <button class="btn-ghost">Load</button>
+        </form>
+        <a href="{% url 'hostel:attendance_report' %}" class="btn-ghost"><i class="fa-solid fa-chart-column"></i> Monthly Report</a>
+    </div>
+    {% if hostel and rows %}
+    <form method="post">{% csrf_token %}
+        <input type="hidden" name="hostel" value="{{ hostel.pk }}">
+        <input type="hidden" name="date" value="{{ att_date|date:'Y-m-d' }}">
+        <input type="hidden" name="session" value="{{ session_type }}">
+        <div class="d-flex flex-wrap gap-2 align-items-center mb-3">
+            <select name="method" class="form-select w-auto">
+                {% for k, v in methods %}<option value="{{ k }}">{{ v }}</option>{% endfor %}
+            </select>
+            {% if can_edit %}
+            <button type="button" class="btn-ghost btn-sm-p" data-mark-all="present">Mark All Present</button>
+            <div class="form-check ms-2"><input class="form-check-input" type="checkbox" name="verify_now" id="vn" checked><label class="form-check-label" for="vn">Warden Verify</label></div>
+            {% endif %}
+        </div>
+        <div class="table-wrap"><table class="table-p">
+            <thead><tr><th>Room / Bed</th><th>Roll No</th><th>Student</th><th>Status</th><th>Entry Time</th><th>Late / Note</th><th>Verified</th></tr></thead>
+            <tbody>
+            {% for r in rows %}
+            <tr>
+                <td>{{ r.alloc.room.room_number }} / {{ r.alloc.bed.bed_number }}</td>
+                <td><strong>{{ r.alloc.student.roll_no }}</strong></td>
+                <td>{{ r.alloc.student.user.display_name }} {% if r.on_leave %}<span class="st st-leave ms-1">Approved Leave</span>{% endif %}</td>
+                <td>
+                    <div class="att-radio">
+                        <input type="radio" id="p_{{ r.alloc.student_id }}" name="st_{{ r.alloc.student_id }}" value="present" {% if r.status == 'present' %}checked{% endif %}><label for="p_{{ r.alloc.student_id }}" class="p">Present</label>
+                        <input type="radio" id="a_{{ r.alloc.student_id }}" name="st_{{ r.alloc.student_id }}" value="absent" {% if r.status == 'absent' %}checked{% endif %}><label for="a_{{ r.alloc.student_id }}" class="a">Absent</label>
+                        <input type="radio" id="l_{{ r.alloc.student_id }}" name="st_{{ r.alloc.student_id }}" value="leave" {% if r.status == 'leave' %}checked{% endif %}><label for="l_{{ r.alloc.student_id }}" class="l">Leave</label>
+                        <input type="radio" id="lt_{{ r.alloc.student_id }}" name="st_{{ r.alloc.student_id }}" value="late" {% if r.status == 'late' %}checked{% endif %}><label for="lt_{{ r.alloc.student_id }}" class="l">Late</label>
+                    </div>
+                </td>
+                <td><input type="time" name="time_{{ r.alloc.student_id }}" value="{{ r.rec.check_in_time|time:'H:i'|default:'' }}" class="form-control form-control-sm"></td>
+                <td><input type="text" name="reason_{{ r.alloc.student_id }}" value="{{ r.rec.late_reason|default:'' }}" class="form-control form-control-sm" placeholder="Optional note"></td>
+                <td>{% if r.rec and r.rec.verified_by_warden %}<span class="st st-True">Verified</span>{% else %}<span class="st st-pending">Pending</span>{% endif %}</td>
+            </tr>
+            {% endfor %}
+            </tbody>
+        </table></div>
+        {% if can_edit %}
+        <div class="d-flex gap-2 mt-3">
+            <button type="submit" class="btn-theme"><i class="fa-solid fa-floppy-disk"></i> Save Attendance</button>
+        </div>
+        {% endif %}
+    </form>
+    {% else %}
+    <div class="empty"><i class="fa-solid fa-clipboard-user"></i>No active residents found for the selected hostel.</div>
+    {% endif %}
+</div>
+{% endblock %}

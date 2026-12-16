@@ -1,0 +1,58 @@
+{% extends "portal/base.html" %}
+{% load humanize %}
+{% block title %}Complaints &amp; Maintenance{% endblock %}
+{% block page_title %}Complaints &amp; Maintenance Management{% endblock %}
+{% block content %}
+<div class="card-p mb-3">
+    <div class="toolbar">
+        <form method="get">
+            <input name="q" value="{{ q }}" class="form-control" placeholder="Ticket / subject / roll no…">
+            <select name="category" class="form-select" onchange="this.form.submit()"><option value="">All Categories</option>{% for k, v in categories %}<option value="{{ k }}" {% if k == category %}selected{% endif %}>{{ v }}</option>{% endfor %}</select>
+            <select name="priority" class="form-select" onchange="this.form.submit()"><option value="">All Priorities</option>{% for k, v in priorities %}<option value="{{ k }}" {% if k == priority %}selected{% endif %}>{{ v }}</option>{% endfor %}</select>
+            <select name="status" class="form-select" onchange="this.form.submit()"><option value="">All Statuses</option>{% for k, v in statuses %}<option value="{{ k }}" {% if k == status %}selected{% endif %}>{{ v }}</option>{% endfor %}</select>
+            <button class="btn-ghost">Filter</button>
+        </form>
+        {% if can_manage %}<a href="{% url 'hostel:maintenance_add' %}" class="btn-theme"><i class="fa-solid fa-plus"></i> New Maintenance Work Order</a>{% endif %}
+    </div>
+    <div class="table-wrap"><table class="table-p">
+        <thead><tr><th>Ticket</th><th>Student</th><th>Hostel / Room</th><th>Category</th><th>Priority</th><th>Assigned Staff</th><th>Deadline</th><th>Status</th><th></th></tr></thead>
+        <tbody>
+        {% for c in page %}
+        <tr>
+            <td><strong>{{ c.ticket_no }}</strong><div class="small text-muted">{{ c.subject|truncatechars:35 }}</div></td>
+            <td>{{ c.student.user.display_name }}<div class="small text-muted">{{ c.student.roll_no }}</div></td>
+            <td>{{ c.hostel.code }} {% if c.room %}· {{ c.room.room_number }}{% endif %}</td>
+            <td>{{ c.get_category_display }}</td>
+            <td><span class="st st-{{ c.priority }}">{{ c.get_priority_display }}</span></td>
+            <td>{{ c.assigned_to.full_name|default:"Unassigned" }}</td>
+            <td class="small">{{ c.deadline|date:"d M Y"|default:"—" }}</td>
+            <td><span class="st st-{{ c.status }}">{{ c.get_status_display }}</span></td>
+            <td class="actions"><a href="{% url 'hostel:complaint_detail' c.pk %}" class="btn-ghost btn-sm-p">Manage</a></td>
+        </tr>
+        {% empty %}<tr><td colspan="9" class="empty">No complaints found.</td></tr>{% endfor %}
+        </tbody>
+    </table></div>
+    {% include "portal/partials/pager.html" %}
+</div>
+
+<div class="card-p">
+    <div class="card-head"><h2>Maintenance Work Orders</h2></div>
+    <div class="table-wrap"><table class="table-p">
+        <thead><tr><th>Work Order</th><th>Title</th><th>Hostel / Room</th><th>Assigned</th><th>Scheduled</th><th>Cost</th><th>Status</th><th></th></tr></thead>
+        <tbody>
+        {% for mt in maint_tasks %}
+        <tr>
+            <td><strong>{{ mt.work_order_no }}</strong></td>
+            <td>{{ mt.title }}</td>
+            <td>{{ mt.hostel.code }} {% if mt.room %}· {{ mt.room.room_number }}{% endif %}</td>
+            <td>{{ mt.assigned_staff.full_name|default:"—" }}</td>
+            <td class="small">{{ mt.scheduled_date|date:"d M Y" }}</td>
+            <td>₹{{ mt.actual_cost|default:mt.estimated_cost|intcomma }}</td>
+            <td><span class="st st-{{ mt.status }}">{{ mt.get_status_display }}</span></td>
+            <td class="actions">{% if can_manage %}<a href="{% url 'hostel:maintenance_edit' mt.pk %}" class="btn-ghost btn-sm-p"><i class="fa-solid fa-pen"></i></a>{% endif %}</td>
+        </tr>
+        {% empty %}<tr><td colspan="8" class="empty">No maintenance work orders yet.</td></tr>{% endfor %}
+        </tbody>
+    </table></div>
+</div>
+{% endblock %}
