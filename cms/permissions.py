@@ -13,7 +13,7 @@ from accounts.models import Role
 FULL = "full"
 
 MODULES = [
-    "admission", "faculty", "attendance", "fees", "exams", "placement",
+    "admission", "faculty", "attendance", "fees", "exams", "placement", "library",
     "hostel", "hostel_attendance", "hostel_leave", "hostel_mess", "hostel_visitor", "hostel_complaint", "hostel_fees",
     "reports", "masters", "users", "website", "audit",
 ]
@@ -22,16 +22,17 @@ ACCESS = {
     Role.SUPERADMIN: {m: FULL for m in MODULES},
     Role.PRINCIPAL: {
         "admission": "approve", "faculty": "approve", "attendance": "view", "fees": "view",
-        "exams": "view", "placement": "view", "reports": FULL, "masters": "view", "website": FULL, "audit": "view",
+        "exams": "view", "placement": "view", "library": "view", "reports": FULL, "masters": "view", "website": FULL, "audit": "view",
         "hostel": "view", "hostel_attendance": "view", "hostel_leave": "view", "hostel_mess": "view",
         "hostel_visitor": "view", "hostel_complaint": "view", "hostel_fees": "view",
     },
     Role.HOD: {
         "admission": "view", "faculty": "dept", "attendance": "dept", "exams": "dept",
-        "placement": "view", "reports": "dept", "masters": "dept",
+        "placement": "view", "library": "view", "reports": "dept", "masters": "dept",
     },
     Role.ADMISSION: {"admission": FULL, "reports": "admission"},
-    Role.FACULTY: {"faculty": "own", "attendance": "mark", "exams": "marks"},
+    Role.FACULTY: {"faculty": "own", "attendance": "mark", "exams": "marks", "library": "own"},
+    Role.LIBRARIAN: {"library": FULL, "reports": "library"},
     Role.ACCOUNTANT: {"fees": FULL, "reports": "fees", "faculty": "payroll", "hostel_fees": FULL, "hostel": "view"},
     Role.EXAM: {"exams": FULL, "reports": "exams"},
     Role.PLACEMENT: {"placement": FULL, "reports": "placement"},
@@ -57,7 +58,7 @@ ACCESS = {
         "hostel": "ops", "hostel_complaint": "staff",
     },
     Role.STUDENT: {
-        "admission": "apply", "attendance": "own", "fees": "pay", "exams": "own", "placement": "register",
+        "admission": "apply", "attendance": "own", "fees": "pay", "exams": "own", "placement": "register", "library": "own",
         "hostel": "own", "hostel_attendance": "own", "hostel_leave": "own", "hostel_mess": "own",
         "hostel_visitor": "own", "hostel_complaint": "own", "hostel_fees": "own",
     },
@@ -157,6 +158,12 @@ MENU = [
     ("Placement", "Companies", "fa-building", "cms:resource_list:company", "placement", (FULL, "view", "jobs")),
     ("Placement", "Drives", "fa-bus", "cms:resource_list:drive", "placement", (FULL, "view", "jobs")),
     ("Placement", "Statistics", "fa-chart-pie", "cms:placement_stats", "placement", (FULL, "view")),
+
+    ("Library", "Library Dashboard", "fa-book-open-reader", "cms:library_dashboard", "library", (FULL, "view")),
+    ("Library", "Book Catalogue", "fa-book", "cms:resource_list:book", "library", (FULL, "view", "own")),
+    ("Library", "Issue Book", "fa-hand-holding", "cms:library_issue", "library", (FULL,)),
+    ("Library", "Issues & Returns", "fa-arrow-right-arrow-left", "cms:library_issues", "library", (FULL, "view")),
+    ("Library", "My Library", "fa-bookmark", "cms:my_library", "library", ("own",)),
 
     ("Hostel Management", "Hostel Dashboard", "fa-hotel", "hostel:dashboard", "hostel", (FULL, "view", "warden")),
     ("Hostel Management", "Hostels & Rooms", "fa-bed", "hostel:hostel_list", "hostel", (FULL, "view", "warden")),

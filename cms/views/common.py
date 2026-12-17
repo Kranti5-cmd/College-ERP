@@ -137,6 +137,8 @@ def _student_summary(student):
 def dashboard(request):
     user = request.user
     ctx = {"today": timezone.localdate()}
+    if user.role == Role.LIBRARIAN:
+        return redirect("cms:library_dashboard")
     if user.role in (Role.STUDENT, Role.PARENT):
         students = list(students_for(user).select_related("user", "course", "batch"))
         ctx["summaries"] = [_student_summary(s) for s in students]

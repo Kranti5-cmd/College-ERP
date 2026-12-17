@@ -1,0 +1,29 @@
+{% extends "portal/base.html" %}
+{% block title %}Issue Book{% endblock %}
+{% block page_title %}Issue a Book{% endblock %}
+{% block crumb %}<a href="{% url 'cms:library_dashboard' %}">Library</a> · Issue{% endblock %}
+{% block content %}
+<div class="row g-3">
+    <div class="col-lg-8"><div class="card-p">
+        <form method="post" class="row g-3">{% csrf_token %}
+            {% if form.non_field_errors %}<div class="col-12"><div class="alert alert-danger mb-0">{{ form.non_field_errors }}</div></div>{% endif %}
+            <div class="col-12"><label>Book</label>{{ form.book }}{{ form.book.errors }}</div>
+            <div class="col-12"><label>Member (student / faculty)</label>{{ form.member }}{{ form.member.errors }}</div>
+            <div class="col-md-6"><label>Issue date</label>{{ form.issued_on }}{{ form.issued_on.errors }}</div>
+            <div class="col-md-6"><label>Due date</label>{{ form.due_on }}{{ form.due_on.errors }}</div>
+            <div class="col-12"><label>Remarks (optional)</label>{{ form.remarks }}</div>
+            <div class="col-12 d-flex gap-2"><button class="btn-theme"><i class="fa-solid fa-check"></i> Issue book</button><a href="{% url 'cms:library_dashboard' %}" class="btn-ghost">Cancel</a></div>
+        </form>
+    </div></div>
+    <div class="col-lg-4"><div class="card-p">
+        <div class="card-head"><h2>Library rules</h2></div>
+        <ul class="small mb-0 ps-3">
+            <li>Loan period: <strong>{{ loan_days }} days</strong> (renewable once more if not overdue).</li>
+            <li>Late fine: <strong>₹{{ fine|floatformat:0 }} per day</strong> after the due date.</li>
+            <li>Students can hold up to <strong>{{ limits.student }}</strong> books; faculty up to <strong>{{ limits.faculty }}</strong>.</li>
+            <li>Members with an overdue book can't borrow again until it is returned.</li>
+            <li>The member gets a portal notification with the due date.</li>
+        </ul>
+    </div></div>
+</div>
+{% endblock %}
