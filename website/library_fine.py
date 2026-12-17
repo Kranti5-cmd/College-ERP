@@ -14,7 +14,9 @@ from django.db.models import Q
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
 
-from accounts.utils import audit
+from django.urls import reverse
+
+from accounts.utils import audit, notify
 from cms import models as m
 from cms.views.library import start_online_fine_payment, verify_fine_gateway
 from django.conf import settings
@@ -127,6 +129,8 @@ def library_fine_callback(request, pk):
         return redirect("website:library_fine")
     pay.mark_success(txn)
     audit(request, "library.fine_paid_website", pay, f"₹{pay.amount} {txn}")
+    notify(pay.member, "Library fine paid", f"₹{pay.amount} for '{pay.issue.book.title}' paid on the website. Receipt {pay.receipt_no}.",
+           reverse("cms:library_fine_receipt", args=[pay.pk]), "success")
     messages.success(request, f"Payment successful. Receipt {pay.receipt_no} generated.")
     return redirect("website:library_fine_receipt", pay.pk)
 

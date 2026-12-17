@@ -225,6 +225,9 @@ def return_book(request, pk):
     issue.mark_returned()
     audit(request, "library.return", issue, f"fine ₹{issue.fine}")
     if issue.fine:
+        notify(issue.member, "Library late fine due",
+               f"'{issue.book.title}' was returned {issue.days_overdue} day(s) late. Fine ₹{issue.fine} — pay at the library counter "
+               f"or online (My Library, or 'Pay Library Fine' on the college website).", reverse("cms:my_library"), "warning")
         messages.warning(request, f"'{issue.book.title}' returned {issue.days_overdue} day(s) late — fine ₹{issue.fine}. Collect it now or later from Late Fines.")
         return redirect("cms:library_collect_fine", issue.pk)
     else:
@@ -282,7 +285,7 @@ def fines(request):
     if term:
         flt = Q(reg_no__icontains=term) | Q(member__first_name__icontains=term) | Q(member__last_name__icontains=term)
         pending, running = pending.filter(flt | Q(book__title__icontains=term)), running.filter(flt | Q(book__title__icontains=term))
-        paid = paid.filter(flt | Q(receipt_no__icontains=term))
+        paid = paid.filter(flt | Q(receipt_no__icontains=term) | Q(issue__book__title__icontains=term))
     collected = paid.exclude(method="waived")
     today = timezone.localdate()
     ctx = {
@@ -383,6 +386,8 @@ def fine_callback(request, pk):
         return redirect("cms:my_library")
     pay.mark_success(txn)
     audit(request, "library.fine_paid_online", pay, f"₹{pay.amount} {txn}")
+    notify(pay.member, "Library fine paid", f"₹{pay.amount} for '{pay.issue.book.title}'. Receipt {pay.receipt_no}.",
+           reverse("cms:library_fine_receipt", args=[pay.pk]), "success")
     messages.success(request, f"Fine paid. Receipt {pay.receipt_no} generated.")
     return redirect("cms:library_fine_receipt", pay.pk)
 
