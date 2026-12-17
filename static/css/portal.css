@@ -172,3 +172,6 @@ a:hover { color: var(--theme-dark); }
 .st-returned { background: #e6f6ec; color: var(--ok); }
 .lib-bar { height: 8px; border-radius: 6px; background: #eef1f5; overflow: hidden; }
 .lib-bar > span { display: block; height: 100%; background: var(--theme); }
+.lib-card { border: 1px solid #e3e7ee; border-radius: 10px; padding: 10px 12px; min-height: 46px; background: #fafbfd; }
+.lib-card.lib-ok { border-color: #b9e2c6; background: #f1fbf4; }
+.lib-card.lib-bad { border-color: #f3c1cb; background: #fff4f6; color: var(--theme); }

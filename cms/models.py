@@ -800,11 +800,18 @@ class Book(TimeStamped):
     category = models.CharField(max_length=15, choices=Category.choices, default=Category.TEXTBOOK, db_index=True)
     department = models.ForeignKey(Department, null=True, blank=True, on_delete=models.SET_NULL, related_name="books")
     total_copies = models.PositiveSmallIntegerField(default=1, validators=[MinValueValidator(1)])
-    rack = models.CharField("Rack / shelf", max_length=30, blank=True)
+    section = models.CharField("Section", max_length=40, blank=True, help_text="Library section / hall, e.g. CSE, Reference, Ground floor")
+    rack = models.CharField("Rack no.", max_length=20, blank=True, help_text="e.g. R3")
+    row = models.CharField("Row / shelf no.", max_length=20, blank=True, help_text="e.g. 2")
     price = models.DecimalField(max_digits=8, decimal_places=2, default=Decimal("0"))
 
     class Meta:
         ordering = ["title"]
+
+    @property
+    def location(self):
+        parts = [f"{label} {value}" for label, value in (("Section", self.section), ("Rack", self.rack), ("Row", self.row)) if value]
+        return " · ".join(parts) or "Not set"
 
     @property
     def issued_copies(self):
@@ -829,6 +836,7 @@ class BookIssueQuerySet(models.QuerySet):
 class BookIssue(TimeStamped):
     book = models.ForeignKey(Book, on_delete=models.PROTECT, related_name="issues")
     member = models.ForeignKey(User, on_delete=models.CASCADE, related_name="book_issues")
+    reg_no = models.CharField("Reg. no.", max_length=30, blank=True, db_index=True)
     issued_on = models.DateField(default=timezone.localdate)
     due_on = models.DateField()
     returned_on = models.DateField(null=True, blank=True)
@@ -874,5 +882,21 @@ class BookIssue(TimeStamped):
         self.fine_paid = self.fine == 0
         self.save()
 
+    def save(self, *args, **kwargs):
+        if not self.reg_no and self.member_id:
+            self.reg_no = member_reg_no(self.member)
+        super().save(*args, **kwargs)
+
     def __str__(self):
         return f"{self.book.title} → {self.member}"
+
+
+def member_reg_no(user):
+    """Registration number shown in the library: roll no. for students, employee ID for staff."""
+    student = getattr(user, "student", None) if hasattr(user, "student") else None
+    if student and student.roll_no:
+        return student.roll_no
+    profile = getattr(user, "faculty_profile", None) if hasattr(user, "faculty_profile") else None
+    if profile and profile.employee_id:
+        return profile.employee_id
+    return user.username

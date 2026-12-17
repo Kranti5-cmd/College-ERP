@@ -23,15 +23,28 @@ User = get_user_model()
 MEMBER_ROLES = [Role.STUDENT, Role.FACULTY, Role.HOD]
 
 
-def _member_label(u):
-    student = getattr(u, "student", None)
-    roll = f" · {student.roll_no}" if student else ""
-    return f"{u.display_name} ({u.get_role_display()}{roll})"
+def _members():
+    return User.objects.filter(role__in=MEMBER_ROLES, is_active=True).select_related("student", "faculty_profile")
+
+
+def _member_directory():
+    """Reg. no. → member details, used by the issue form for lookup and the live preview."""
+    directory = {}
+    for u in _members():
+        student = getattr(u, "student", None) if hasattr(u, "student") else None
+        dept = ""
+        if student:
+            dept = f"{student.course} · {student.batch}" if getattr(student, "batch", None) else str(student.course)
+        elif hasattr(u, "faculty_profile"):
+            dept = str(u.faculty_profile.department)
+        directory[m.member_reg_no(u).upper()] = {"id": u.pk, "name": u.display_name, "role": u.get_role_display(), "dept": dept}
+    return directory
 
 
 class IssueForm(forms.Form):
+    reg_no = forms.CharField(label="Reg. no. / Employee ID", max_length=30, widget=forms.TextInput(attrs={
+        "class": "form-control", "list": "regList", "autocomplete": "off", "placeholder": "Type reg. no., e.g. CSE2026xxxx", "autofocus": True}))
     book = forms.ModelChoiceField(queryset=m.Book.objects.none(), widget=forms.Select(attrs={"class": "form-select"}))
-    member = forms.ModelChoiceField(queryset=User.objects.none(), widget=forms.Select(attrs={"class": "form-select"}))
     issued_on = forms.DateField(widget=forms.DateInput(attrs={"type": "date", "class": "form-control"}))
     due_on = forms.DateField(widget=forms.DateInput(attrs={"type": "date", "class": "form-control"}))
     remarks = forms.CharField(required=False, max_length=200, widget=forms.TextInput(attrs={"class": "form-control"}))
@@ -39,12 +52,19 @@ class IssueForm(forms.Form):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["book"].queryset = m.Book.objects.all()
-        self.fields["book"].label_from_instance = lambda b: f"{b.accession_no} · {b.title} — {b.author} ({b.available_copies} available)"
-        self.fields["member"].queryset = User.objects.filter(role__in=MEMBER_ROLES, is_active=True).select_related("student")
-        self.fields["member"].label_from_instance = _member_label
+        self.fields["book"].label_from_instance = lambda b: f"{b.accession_no} · {b.title} — {b.author} [{b.location}] ({b.available_copies} available)"
+        self.directory = _member_directory()
         today = timezone.localdate()
         self.fields["issued_on"].initial = today
         self.fields["due_on"].initial = today + timedelta(days=m.LIBRARY_LOAN_DAYS)
+
+    def clean_reg_no(self):
+        reg = self.cleaned_data["reg_no"].strip().upper()
+        entry = self.directory.get(reg)
+        if not entry:
+            raise forms.ValidationError("No active student or faculty member has this reg. no.")
+        self.cleaned_data["member"] = User.objects.get(pk=entry["id"])
+        return reg
 
     def clean(self):
         data = super().clean()
@@ -108,7 +128,15 @@ def library_dashboard(request):
         "role": {"labels": [role_names.get(r["member__role"], r["member__role"]) for r in by_role], "data": [r["n"] for r in by_role]},
     }
 
+    find = request.GET.get("find", "").strip()
+    found = []
+    if find:
+        found = books.filter(Q(title__icontains=find) | Q(author__icontains=find) | Q(accession_no__icontains=find)
+                             | Q(isbn__icontains=find))[:20]
+
     ctx = {
+        "find": find,
+        "found": found,
         "today": today,
         "titles": books.count(),
         "total_copies": total_copies,
@@ -138,15 +166,23 @@ def issue_book(request):
     form = IssueForm(request.POST or None, initial=initial)
     if request.method == "POST" and form.is_valid():
         d = form.cleaned_data
-        issue = m.BookIssue.objects.create(book=d["book"], member=d["member"], issued_on=d["issued_on"], due_on=d["due_on"],
-                                           remarks=d["remarks"], issued_by=request.user)
+        issue = m.BookIssue.objects.create(book=d["book"], member=d["member"], reg_no=d["reg_no"], issued_on=d["issued_on"],
+                                           due_on=d["due_on"], remarks=d["remarks"], issued_by=request.user)
         audit(request, "library.issue", issue)
         notify(d["member"], "Library book issued", f"'{d['book'].title}' is issued to you. Please return it by {d['due_on']:%d %b %Y}.",
                "/portal/library/mine/")
-        messages.success(request, f"'{d['book'].title}' issued to {d['member'].display_name} — due {d['due_on']:%d %b %Y}.")
+        messages.success(request, f"'{d['book'].title}' issued to {d['member'].display_name} ({d['reg_no']}) — due {d['due_on']:%d %b %Y}. "
+                                  f"Shelf: {d['book'].location}.")
         return redirect("cms:library_issues")
-    return render(request, "portal/library/issue.html", {"form": form, "loan_days": m.LIBRARY_LOAN_DAYS,
-                                                         "fine": m.LIBRARY_FINE_PER_DAY, "limits": m.LIBRARY_MAX_BOOKS})
+    books_info = {b.pk: {"title": b.title, "author": b.author, "location": b.location, "available": b.available_copies,
+                         "total": b.total_copies} for b in m.Book.objects.all()}
+    active = {}
+    for i in m.BookIssue.objects.active().values("reg_no"):
+        active[i["reg_no"].upper()] = active.get(i["reg_no"].upper(), 0) + 1
+    return render(request, "portal/library/issue.html", {
+        "form": form, "loan_days": m.LIBRARY_LOAN_DAYS, "fine": m.LIBRARY_FINE_PER_DAY, "limits": m.LIBRARY_MAX_BOOKS,
+        "directory": form.directory, "lookup": json.dumps({"members": form.directory, "books": books_info, "holding": active}),
+    })
 
 
 @module_required("library", FULL, "view")
@@ -164,7 +200,8 @@ def issues(request):
     elif status == "fine":
         qs = qs.filter(returned_on__isnull=False, fine_paid=False, fine__gt=0)
     if term:
-        qs = qs.filter(Q(book__title__icontains=term) | Q(book__accession_no__icontains=term) | Q(member__username__icontains=term)
+        qs = qs.filter(Q(book__title__icontains=term) | Q(book__accession_no__icontains=term) | Q(reg_no__icontains=term)
+                       | Q(member__username__icontains=term)
                        | Q(member__first_name__icontains=term) | Q(member__last_name__icontains=term)
                        | Q(member__student__roll_no__icontains=term))
     page = Paginator(qs, 25).get_page(request.GET.get("page"))

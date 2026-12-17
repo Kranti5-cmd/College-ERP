@@ -6,7 +6,7 @@
 <div class="card-p">
     <div class="toolbar">
         <form method="get">
-            <input class="form-control" name="q" value="{{ q }}" placeholder="Book, acc. no., member, roll no.">
+            <input class="form-control" name="q" value="{{ q }}" placeholder="Book, acc. no., name or reg. no.">
             <select name="status" class="form-select">
                 <option value="">All</option>
                 <option value="issued" {% if status == 'issued' %}selected{% endif %}>Issued (on time)</option>
@@ -19,10 +19,12 @@
         {% if can_edit %}<a href="{% url 'cms:library_issue' %}" class="btn-theme"><i class="fa-solid fa-plus"></i> Issue book</a>{% endif %}
     </div>
     <div class="table-wrap"><table class="table-p">
-        <thead><tr><th>Book</th><th>Member</th><th>Issued</th><th>Due</th><th>Returned</th><th>Status</th><th>Fine</th>{% if can_edit %}<th></th>{% endif %}</tr></thead>
+        <thead><tr><th>Book</th><th>Shelf location</th><th>Reg. no.</th><th>Member</th><th>Issued</th><th>Due</th><th>Returned</th><th>Status</th><th>Fine</th>{% if can_edit %}<th></th>{% endif %}</tr></thead>
         <tbody>{% for i in page %}<tr>
             <td>{{ i.book.title }}<div class="small text-muted">{{ i.book.accession_no }}</div></td>
-            <td>{{ i.member.display_name }}<div class="small text-muted">{{ i.member.get_role_display }}{% if i.member.student %} · {{ i.member.student.roll_no }}{% endif %}</div></td>
+            <td class="small">{{ i.book.location }}</td>
+            <td><strong>{{ i.reg_no }}</strong></td>
+            <td>{{ i.member.display_name }}<div class="small text-muted">{{ i.member.get_role_display }}</div></td>
             <td>{{ i.issued_on|date:"d M Y" }}</td>
             <td>{{ i.due_on|date:"d M Y" }}</td>
             <td>{{ i.returned_on|date:"d M Y"|default:"—" }}</td>
@@ -36,7 +38,7 @@
                 <form method="post" action="{% url 'cms:library_fine_paid' i.pk %}" class="d-inline">{% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}"><button class="btn-ghost btn-sm-p">Fine paid</button></form>
                 {% endif %}
             </td>{% endif %}
-        </tr>{% empty %}<tr><td colspan="8" class="empty">No records.</td></tr>{% endfor %}</tbody>
+        </tr>{% empty %}<tr><td colspan="10" class="empty">No records.</td></tr>{% endfor %}</tbody>
     </table></div>
     {% include "portal/partials/pager.html" %}
     <p class="small text-muted mt-2 mb-0">Late fine is ₹{{ fine_rate|floatformat:0 }} per day after the due date.</p>

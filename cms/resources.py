@@ -312,10 +312,10 @@ class BookRes(Resource):
     slug, model, title, icon = "book", m.Book, "Library — Book Catalogue", "fa-book"
     module = "library"
     fields = ["accession_no", "isbn", "title", "author", "publisher", "edition", "year", "category", "department",
-              "total_copies", "rack", "price"]
+              "total_copies", "section", "rack", "row", "price"]
     columns = [("Acc. No.", "accession_no"), ("Title", "title"), ("Author", "author"), ("Category", "get_category_display"),
-               ("Dept", "department"), ("Copies", "total_copies"), ("Available", "available_copies"), ("Rack", "rack")]
-    search = ["title", "author", "isbn", "accession_no", "publisher"]
+               ("Dept", "department"), ("Copies", "total_copies"), ("Available", "available_copies"), ("Location", "location")]
+    search = ["title", "author", "isbn", "accession_no", "publisher", "section", "rack"]
     filters = ["category", "department"]
     view_levels = ("view", "own")
     edit_levels = ()
