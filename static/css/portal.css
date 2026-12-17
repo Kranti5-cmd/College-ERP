@@ -48,6 +48,8 @@ a:hover { color: var(--theme-dark); }
 
 /* Cards & stats */
 .card-p { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 20px; min-width: 0; }
+.card-link { color: inherit; transition: border-color .15s ease, box-shadow .15s ease, transform .15s ease; }
+.card-link:hover { color: inherit; border-color: var(--theme); box-shadow: 0 6px 18px rgba(8,25,51,.06); transform: translateY(-1px); }
 .row > [class*="col"] > .card-p { height: 100%; }
 .card-p > .card-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 14px; flex-wrap: wrap; }
 .card-p > .card-head h2, .card-p > .card-head h3 { font-size: 17px; margin: 0; }

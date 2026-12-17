@@ -19,8 +19,8 @@
     <div class="toolbar">
         <form method="get">
             <input class="form-control" name="q" value="{{ q }}" placeholder="Invoice, roll no., name">
-            <select name="course" class="form-select"><option value="">All programs</option>{% for c in courses %}<option value="{{ c.pk }}" {% if c.pk|stringformat:"s" == course %}selected{% endif %}>{{ c.code }}</option>{% endfor %}</select>
-            <select name="batch" class="form-select"><option value="">All batches</option>{% for b in batches %}<option value="{{ b.pk }}" {% if b.pk|stringformat:"s" == batch %}selected{% endif %}>{{ b }}</option>{% endfor %}</select>
+            <select name="course" id="invCourse" class="form-select"><option value="">All programs</option>{% for c in courses %}<option value="{{ c.pk }}" {% if c.pk|stringformat:"s" == course %}selected{% endif %}>{{ c.code }}</option>{% endfor %}</select>
+            <select name="batch" id="invBatch" class="form-select"><option value="">All batches</option>{% for b in batches %}<option value="{{ b.pk }}" data-course="{{ b.course_id }}" {% if b.pk|stringformat:"s" == batch %}selected{% endif %}>{{ b }}</option>{% endfor %}</select>
             <select name="status" class="form-select"><option value="">All status</option><option {% if status == 'Pending' %}selected{% endif %}>Pending</option><option {% if status == 'Partially Paid' %}selected{% endif %}>Partially Paid</option><option {% if status == 'Overdue' %}selected{% endif %}>Overdue</option><option {% if status == 'Paid' %}selected{% endif %}>Paid</option></select>
             <button class="btn-ghost"><i class="fa-solid fa-filter"></i> Filter</button>
         </form>
@@ -31,4 +31,29 @@
     </table></div>
     {% include "portal/partials/pager.html" %}
 </div>
+{% endblock %}
+{% block extra_js %}
+<script>
+(function () {
+    var cSel = document.getElementById("invCourse"), bSel = document.getElementById("invBatch");
+    if (!cSel || !bSel) return;
+    var allOpts = Array.from(bSel.options).slice(1).map(function (o) { return { value: o.value, text: o.textContent, course: o.getAttribute("data-course") }; });
+    function syncBatches() {
+        var cid = cSel.value, cur = bSel.value, kept = false;
+        bSel.innerHTML = '<option value="">All batches</option>';
+        allOpts.forEach(function (o) {
+            if (!cid || o.course === cid) {
+                var opt = document.createElement("option");
+                opt.value = o.value; opt.textContent = o.text; opt.setAttribute("data-course", o.course);
+                if (o.value === cur) { opt.selected = true; kept = true; }
+                bSel.appendChild(opt);
+            }
+        });
+        if (!kept) bSel.value = "";
+    }
+    cSel.addEventListener("change", function () { syncBatches(); bSel.form.submit(); });
+    bSel.addEventListener("change", function () { bSel.form.submit(); });
+    syncBatches();
+})();
+</script>
 {% endblock %}

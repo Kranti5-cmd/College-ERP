@@ -121,9 +121,148 @@ def receipt(request, pk):
 
 
 @module_required("fees", FULL, "view")
+def student_fee_status(request):
+    """Show Paid vs Unpaid/Pending students with exact paid and pending totals."""
+    import csv
+    from django.db.models import Max
+    from django.http import HttpResponse
+
+    tab = request.GET.get("tab", "paid")
+    if tab not in ("paid", "pending", "all"):
+        tab = "paid"
+    q = request.GET.get("q", "").strip()
+    course = request.GET.get("course", "")
+    batch = request.GET.get("batch", "")
+    if course and batch and not m.Batch.objects.filter(pk=batch, course_id=course).exists():
+        batch = ""
+
+    show = request.GET.get("show", "")
+    if show not in ("25", "50", "100", "all"):
+        show = "100" if (course or batch) else "50"
+
+    invs = (
+        m.Invoice.objects.exclude(student__roll_no__startswith="DEMO-")
+        .select_related("student__user", "student__course", "student__batch")
+    )
+    if q:
+        invs = invs.filter(
+            Q(student__roll_no__icontains=q)
+            | Q(student__user__first_name__icontains=q)
+            | Q(student__user__last_name__icontains=q)
+            | Q(student__user__email__icontains=q)
+        )
+    if course:
+        invs = invs.filter(student__course_id=course)
+    if batch:
+        invs = invs.filter(student__batch_id=batch)
+
+    paid_by_inv = dict(
+        m.Payment.objects.filter(invoice__in=invs, status="success")
+        .values_list("invoice_id")
+        .annotate(s=Sum("amount"))
+    )
+    ref_by_inv = dict(
+        m.Refund.objects.filter(invoice__in=invs, status="processed")
+        .values_list("invoice_id")
+        .annotate(s=Sum("amount"))
+    )
+    last_paid_by_stu = dict(
+        m.Payment.objects.filter(invoice__in=invs, status="success", paid_at__isnull=False)
+        .values_list("invoice__student_id")
+        .annotate(dt=Max("paid_at"))
+    )
+
+    today = timezone.localdate()
+    by_student = {}
+    for inv in invs:
+        net = max(inv.tuition_fee + inv.exam_fee + inv.other_fee - inv.concession, Decimal("0"))
+        paid_i = (paid_by_inv.get(inv.pk) or Decimal("0")) - (ref_by_inv.get(inv.pk) or Decimal("0"))
+        bal = max(net - paid_i, Decimal("0"))
+        row = by_student.setdefault(
+            inv.student_id,
+            {
+                "student": inv.student,
+                "net": Decimal("0"),
+                "paid": Decimal("0"),
+                "balance": Decimal("0"),
+                "invoice_count": 0,
+                "last_paid_at": last_paid_by_stu.get(inv.student_id),
+                "earliest_due": None,
+            },
+        )
+        row["net"] += net
+        row["paid"] += paid_i
+        row["balance"] += bal
+        row["invoice_count"] += 1
+        if bal > 0 and (row["earliest_due"] is None or inv.due_date < row["earliest_due"]):
+            row["earliest_due"] = inv.due_date
+
+    all_rows = list(by_student.values())
+    paid_rows = sorted([r for r in all_rows if r["net"] > 0 and r["balance"] <= 0], key=lambda r: r["student"].roll_no)
+    pending_rows = sorted([r for r in all_rows if r["balance"] > 0], key=lambda r: (-r["balance"], r["student"].roll_no))
+
+    total_billed = sum((r["net"] for r in all_rows), Decimal("0"))
+    total_paid = sum((r["paid"] for r in all_rows), Decimal("0"))
+    total_pending = sum((r["balance"] for r in all_rows), Decimal("0"))
+
+    if tab == "paid":
+        rows = paid_rows
+    elif tab == "pending":
+        rows = pending_rows
+    else:
+        rows = sorted(all_rows, key=lambda r: (-r["balance"], r["student"].roll_no))
+
+    for r in rows:
+        r["is_overdue"] = bool(r["earliest_due"] and r["earliest_due"] < today)
+
+    if request.GET.get("export") == "csv":
+        resp = HttpResponse(content_type="text/csv")
+        resp["Content-Disposition"] = f'attachment; filename="student_fee_status_{tab}.csv"'
+        w = csv.writer(resp)
+        w.writerow(["Roll No", "Student Name", "Email", "Phone", "Program", "Batch", "Total Fees", "Paid Up to Now", "Pending Fees", "Status"])
+        for r in rows:
+            st = "Paid" if r["balance"] <= 0 else ("Overdue" if r["is_overdue"] else ("Pending" if r["paid"] > 0 else "Unpaid"))
+            w.writerow([
+                r["student"].roll_no,
+                r["student"].user.display_name,
+                r["student"].user.email,
+                r["student"].user.phone,
+                r["student"].course.code,
+                str(r["student"].batch),
+                r["net"],
+                r["paid"],
+                r["balance"],
+                st,
+            ])
+        return resp
+
+    per_page = max(len(rows), 1) if show == "all" else int(show)
+    page = Paginator(rows, per_page).get_page(request.GET.get("page"))
+    return render(request, "portal/fees/student_status.html", {
+        "tab": tab,
+        "page": page,
+        "q": q,
+        "course": course,
+        "batch": batch,
+        "show": show,
+        "courses": m.Course.objects.all(),
+        "batches": m.Batch.objects.select_related("course").order_by("course__code", "-start_year", "section"),
+        "paid_count": len(paid_rows),
+        "pending_count": len(pending_rows),
+        "all_count": len(all_rows),
+        "total_billed": total_billed,
+        "total_paid": total_paid,
+        "total_pending": total_pending,
+        "can_edit": can(request.user, "fees", FULL),
+    })
+
+
+@module_required("fees", FULL, "view")
 def invoices(request):
     qs = m.Invoice.objects.exclude(student__roll_no__startswith="DEMO-").select_related("student__user", "student__course", "student__batch").prefetch_related("payments", "refunds")
     q, course, batch, status = (request.GET.get(k, "") for k in ("q", "course", "batch", "status"))
+    if course and batch and not m.Batch.objects.filter(pk=batch, course_id=course).exists():
+        batch = ""
     if q:
         qs = qs.filter(Q(invoice_no__icontains=q) | Q(student__roll_no__icontains=q) | Q(student__user__first_name__icontains=q))
     if course:

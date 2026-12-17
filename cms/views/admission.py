@@ -201,21 +201,48 @@ def enroll(request, pk):
     return redirect("cms:student_detail", student.pk)
 
 
-@module_required("admission", FULL, "approve", "view")
+@login_required
 def students(request):
-    qs = m.Student.objects.exclude(roll_no__startswith="DEMO-").select_related("user", "course", "batch")
+    import csv
+    from django.http import HttpResponse
+
+    if not can(request.user, "admission", FULL, "approve", "view") and request.user.role != Role.FACULTY:
+        raise PermissionDenied("You do not have access to this section.")
+    qs = m.Student.objects.exclude(roll_no__startswith="DEMO-").select_related("user", "course", "batch", "parent")
     if request.user.role == Role.HOD:
         qs = qs.filter(course__department_id=request.user.department_id)
     q, course, batch = request.GET.get("q", "").strip(), request.GET.get("course", ""), request.GET.get("batch", "")
+    if course and batch and not m.Batch.objects.filter(pk=batch, course_id=course).exists():
+        batch = ""
+    show = request.GET.get("show", "")
+    if show not in ("25", "50", "100", "all"):
+        show = "100" if (course or batch) else "50"
     if q:
         qs = qs.filter(Q(roll_no__icontains=q) | Q(user__first_name__icontains=q) | Q(user__last_name__icontains=q) | Q(user__email__icontains=q))
     if course:
         qs = qs.filter(course_id=course)
     if batch:
         qs = qs.filter(batch_id=batch)
-    page = Paginator(qs, 25).get_page(request.GET.get("page"))
+    if request.GET.get("export") == "csv":
+        resp = HttpResponse(content_type="text/csv")
+        resp["Content-Disposition"] = 'attachment; filename="students_list.csv"'
+        w = csv.writer(resp)
+        w.writerow(["Roll No", "Name", "Email", "Phone", "Program", "Batch", "Semester", "Category", "Gender", "DOB", "Address", "Parent"])
+        for s in qs:
+            w.writerow([
+                s.roll_no, s.user.display_name, s.user.email, s.user.phone,
+                s.course.code, str(s.batch), s.semester, s.category, s.gender,
+                s.date_of_birth or "", s.address, s.parent.display_name if s.parent else "",
+            ])
+        return resp
+    total_count = qs.count()
+    per_page = max(total_count, 1) if show == "all" else int(show)
+    page = Paginator(qs, per_page).get_page(request.GET.get("page"))
     return render(request, "portal/admission/students.html", {
-        "page": page, "q": q, "course": course, "batch": batch, "courses": m.Course.objects.all(), "batches": m.Batch.objects.select_related("course"),
+        "page": page, "q": q, "course": course, "batch": batch, "show": show, "total_count": total_count,
+        "courses": m.Course.objects.all(),
+        "batches": m.Batch.objects.select_related("course").order_by("course__code", "-start_year", "section"),
+        "can_enroll": can(request.user, "admission", FULL),
     })
 
 

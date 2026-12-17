@@ -47,9 +47,32 @@ def _institution_stats(user):
     ):
         dept_att.append({"dept": row["student__course__department__code"], "pct": round(row["present"] * 100 / row["total"], 1)})
 
-    expected = sum((i.net for i in invoices), Decimal("0"))
-    collected = m.Payment.objects.filter(invoice__in=invoices, status="success").aggregate(s=Sum("amount"))["s"] or Decimal("0")
+    invoices_list = list(invoices.only("id", "student_id", "tuition_fee", "exam_fee", "other_fee", "concession"))
+    paid_by_inv = dict(
+        m.Payment.objects.filter(invoice__in=invoices, status="success")
+        .values_list("invoice_id")
+        .annotate(s=Sum("amount"))
+    )
+    ref_by_inv = dict(
+        m.Refund.objects.filter(invoice__in=invoices, status="processed")
+        .values_list("invoice_id")
+        .annotate(s=Sum("amount"))
+    )
+    expected = Decimal("0")
+    collected = Decimal("0")
+    stu_totals = {}
+    for i in invoices_list:
+        net = max(i.tuition_fee + i.exam_fee + i.other_fee - i.concession, Decimal("0"))
+        paid_i = (paid_by_inv.get(i.pk) or Decimal("0")) - (ref_by_inv.get(i.pk) or Decimal("0"))
+        bal = max(net - paid_i, Decimal("0"))
+        expected += net
+        collected += paid_i
+        row = stu_totals.setdefault(i.student_id, {"net": Decimal("0"), "bal": Decimal("0")})
+        row["net"] += net
+        row["bal"] += bal
     pending = max(expected - collected, Decimal("0"))
+    paid_students_count = sum(1 for r in stu_totals.values() if r["net"] > 0 and r["bal"] <= 0)
+    pending_students_count = sum(1 for r in stu_totals.values() if r["bal"] > 0)
     monthly_fee = list(
         m.Payment.objects.filter(invoice__in=invoices, status="success", paid_at__isnull=False)
         .annotate(mo=TruncMonth("paid_at")).values("mo").annotate(s=Sum("amount")).order_by("mo")
@@ -78,6 +101,7 @@ def _institution_stats(user):
         "attendance_pct": round(present * 100 / total_rec, 1) if total_rec else None,
         "fee_expected": expected, "fee_collected": collected, "fee_pending": pending,
         "fee_pct": round(collected * 100 / expected, 1) if expected else None,
+        "paid_students_count": paid_students_count, "pending_students_count": pending_students_count,
         "pass_pct": round(passed * 100 / total_marks, 1) if total_marks else None,
         "placed": placed_students, "registered_for_placement": registered,
         "placement_pct": round(placed_students * 100 / registered, 1) if registered else None,

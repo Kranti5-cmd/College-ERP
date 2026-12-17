@@ -138,6 +138,7 @@ MENU = [
     ("Attendance", "Attendance Reports", "fa-chart-column", "cms:attendance_report", "attendance", (FULL, "view", "dept", "mark")),
 
     ("Fees", "My Fees", "fa-wallet", "cms:my_fees", "fees", ("pay",)),
+    ("Fees", "Student Fee Status", "fa-users", "cms:student_fee_status", "fees", (FULL, "view")),
     ("Fees", "Invoices", "fa-file-invoice-dollar", "cms:invoices", "fees", (FULL, "view")),
     ("Fees", "Fee Structures", "fa-sitemap", "cms:resource_list:feestructure", "fees", (FULL, "view")),
     ("Fees", "Scholarships", "fa-hand-holding-heart", "cms:resource_list:scholarship", "fees", (FULL,)),
@@ -224,7 +225,7 @@ def menu_for(user, current_path=""):
             continue
         if url == "cms:my_faculty" and not hasattr(user, "faculty_profile"):
             continue
-        if module is None or can(user, module, *levels):
+        if module is None or can(user, module, *levels) or (url == "cms:students" and user.role == Role.FACULTY):
             if url.startswith("cms:resource_list:"):
                 href = reverse("cms:resource_list", args=[url.rsplit(":", 1)[1]])
             else:

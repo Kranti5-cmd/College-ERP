@@ -49,6 +49,7 @@ urlpatterns = [
 
     # 3.4 fees
     path("fees/mine/", fees.my_fees, name="my_fees"),
+    path("fees/students/", fees.student_fee_status, name="student_fee_status"),
     path("fees/invoices/", fees.invoices, name="invoices"),
     path("fees/invoices/generate/", fees.generate_invoices, name="generate_invoices"),
     path("fees/invoices/<int:pk>/", fees.invoice_detail, name="invoice_detail"),

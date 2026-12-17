@@ -1,0 +1,168 @@
+{% extends "portal/base.html" %}
+{% load humanize %}
+{% block title %}Student Fee Status{% endblock %}
+{% block page_title %}Student Fee Status — Paid &amp; Pending{% endblock %}
+{% block crumb %}Click Paid Students or Pending Students to inspect student-wise fee totals{% endblock %}
+{% block content %}
+<div class="row g-3 mb-3">
+    <div class="col-12 col-md-4">
+        <a href="?tab=paid{% if q %}&q={{ q|urlencode }}{% endif %}{% if course %}&course={{ course }}{% endif %}{% if batch %}&batch={{ batch }}{% endif %}" class="card-p card-link d-block {% if tab == 'paid' %}border-success{% endif %}">
+            <div class="stat">
+                <div class="ico green"><i class="fa-solid fa-circle-check"></i></div>
+                <div>
+                    <div class="val">₹{{ total_paid|floatformat:0|intcomma }}</div>
+                    <div class="lbl">Total Fees Paid Up to Now · <strong>{{ paid_count }} Paid Students</strong></div>
+                </div>
+            </div>
+        </a>
+    </div>
+    <div class="col-12 col-md-4">
+        <a href="?tab=pending{% if q %}&q={{ q|urlencode }}{% endif %}{% if course %}&course={{ course }}{% endif %}{% if batch %}&batch={{ batch }}{% endif %}" class="card-p card-link d-block {% if tab == 'pending' %}border-danger{% endif %}">
+            <div class="stat">
+                <div class="ico"><i class="fa-solid fa-hourglass-half"></i></div>
+                <div>
+                    <div class="val">₹{{ total_pending|floatformat:0|intcomma }}</div>
+                    <div class="lbl">Pending Fees · <strong>{{ pending_count }} Unpaid / Pending Students</strong></div>
+                </div>
+            </div>
+        </a>
+    </div>
+    <div class="col-12 col-md-4">
+        <a href="?tab=all{% if q %}&q={{ q|urlencode }}{% endif %}{% if course %}&course={{ course }}{% endif %}{% if batch %}&batch={{ batch }}{% endif %}" class="card-p card-link d-block {% if tab == 'all' %}border-primary{% endif %}">
+            <div class="stat">
+                <div class="ico blue"><i class="fa-solid fa-file-invoice-dollar"></i></div>
+                <div>
+                    <div class="val">₹{{ total_billed|floatformat:0|intcomma }}</div>
+                    <div class="lbl">Total Billed (Net) · <strong>{{ all_count }} Students</strong></div>
+                </div>
+            </div>
+        </a>
+    </div>
+</div>
+
+<div class="card-p">
+    <div class="toolbar">
+        <div class="d-flex gap-2 flex-wrap">
+            <a href="?tab=paid{% if q %}&q={{ q|urlencode }}{% endif %}{% if course %}&course={{ course }}{% endif %}{% if batch %}&batch={{ batch }}{% endif %}" class="{% if tab == 'paid' %}btn-theme btn-ok{% else %}btn-ghost{% endif %}">
+                <i class="fa-solid fa-circle-check"></i> Paid Students ({{ paid_count }})
+            </a>
+            <a href="?tab=pending{% if q %}&q={{ q|urlencode }}{% endif %}{% if course %}&course={{ course }}{% endif %}{% if batch %}&batch={{ batch }}{% endif %}" class="{% if tab == 'pending' %}btn-theme{% else %}btn-ghost{% endif %}">
+                <i class="fa-solid fa-hourglass-half"></i> Unpaid / Pending Students ({{ pending_count }})
+            </a>
+            <a href="?tab=all{% if q %}&q={{ q|urlencode }}{% endif %}{% if course %}&course={{ course }}{% endif %}{% if batch %}&batch={{ batch }}{% endif %}" class="{% if tab == 'all' %}btn-theme{% else %}btn-ghost{% endif %}">
+                All ({{ all_count }})
+            </a>
+        </div>
+        <form method="get" id="feeFilterForm">
+            <input type="hidden" name="tab" value="{{ tab }}">
+            <input class="form-control" name="q" value="{{ q }}" placeholder="Roll no., name or email">
+            <select name="course" id="filterCourse" class="form-select">
+                <option value="">All programs</option>
+                {% for c in courses %}<option value="{{ c.pk }}" {% if c.pk|stringformat:"s" == course %}selected{% endif %}>{{ c.code }}</option>{% endfor %}
+            </select>
+            <select name="batch" id="filterBatch" class="form-select">
+                <option value="">All batches</option>
+                {% for b in batches %}<option value="{{ b.pk }}" data-course="{{ b.course_id }}" {% if b.pk|stringformat:"s" == batch %}selected{% endif %}>{{ b }}</option>{% endfor %}
+            </select>
+            <select name="show" class="form-select" onchange="this.form.submit()" title="Rows per page">
+                <option value="25" {% if show == '25' %}selected{% endif %}>25 / page</option>
+                <option value="50" {% if show == '50' %}selected{% endif %}>50 / page</option>
+                <option value="100" {% if show == '100' %}selected{% endif %}>100 / page</option>
+                <option value="all" {% if show == 'all' %}selected{% endif %}>All ({{ all_count }})</option>
+            </select>
+            <button class="btn-ghost"><i class="fa-solid fa-filter"></i> Filter</button>
+            <a class="btn-ghost" href="?tab={{ tab }}&q={{ q|urlencode }}&course={{ course }}&batch={{ batch }}&export=csv"><i class="fa-solid fa-file-csv"></i> Export CSV</a>
+        </form>
+    </div>
+
+    <div class="table-wrap">
+        <table class="table-p">
+            <thead>
+                <tr>
+                    <th>Roll No.</th>
+                    <th>Student Name</th>
+                    <th>Program &amp; Batch</th>
+                    <th class="text-end">Total Fees</th>
+                    <th class="text-end">Paid Up to Now</th>
+                    <th class="text-end">Pending Fees</th>
+                    <th>{% if tab == 'paid' %}Last Paid{% else %}Earliest Due{% endif %}</th>
+                    <th>Status</th>
+                    <th class="actions">Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for r in page %}
+                <tr>
+                    <td><strong>{{ r.student.roll_no }}</strong></td>
+                    <td>
+                        <a href="{% url 'cms:student_detail' r.student.pk %}"><strong>{{ r.student.user.display_name }}</strong></a>
+                        <div class="small text-muted">{{ r.student.user.email }}</div>
+                    </td>
+                    <td>{{ r.student.course.code }} · <span class="small text-muted">{{ r.student.batch }}</span></td>
+                    <td class="text-end">₹{{ r.net|floatformat:0|intcomma }}</td>
+                    <td class="text-end text-success fw-semibold">₹{{ r.paid|floatformat:0|intcomma }}</td>
+                    <td class="text-end {% if r.balance > 0 %}text-danger fw-bold{% else %}text-muted{% endif %}">₹{{ r.balance|floatformat:0|intcomma }}</td>
+                    <td class="small">
+                        {% if tab == 'paid' %}
+                            {{ r.last_paid_at|date:"d M Y"|default:"—" }}
+                        {% else %}
+                            {{ r.earliest_due|date:"d M Y"|default:"—" }}
+                        {% endif %}
+                    </td>
+                    <td>
+                        {% if r.balance <= 0 %}
+                            <span class="st st-paid">Paid</span>
+                        {% elif r.is_overdue %}
+                            <span class="st st-overdue">Overdue</span>
+                        {% elif r.paid > 0 %}
+                            <span class="st st-partially-paid">Pending</span>
+                        {% else %}
+                            <span class="st st-pending">Unpaid</span>
+                        {% endif %}
+                    </td>
+                    <td class="actions">
+                        <a href="{% url 'cms:student_detail' r.student.pk %}" class="btn-ghost btn-sm-p">Student</a>
+                        <a href="{% url 'cms:invoices' %}?q={{ r.student.roll_no|urlencode }}" class="btn-ghost btn-sm-p">Invoices</a>
+                    </td>
+                </tr>
+                {% empty %}
+                <tr><td colspan="9" class="empty"><i class="fa-solid fa-users"></i>No students in this category.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% include "portal/partials/pager.html" %}
+</div>
+{% endblock %}
+{% block extra_js %}
+<script>
+(function () {
+    var cSel = document.getElementById("filterCourse");
+    var bSel = document.getElementById("filterBatch");
+    if (!cSel || !bSel) return;
+    var allOpts = Array.from(bSel.options).slice(1).map(function (o) {
+        return { value: o.value, text: o.textContent, course: o.getAttribute("data-course"), selected: o.selected };
+    });
+    function syncBatches(resetInvalid) {
+        var cid = cSel.value;
+        var cur = bSel.value;
+        bSel.innerHTML = '<option value="">All batches</option>';
+        var kept = false;
+        allOpts.forEach(function (o) {
+            if (!cid || o.course === cid) {
+                var opt = document.createElement("option");
+                opt.value = o.value;
+                opt.textContent = o.text;
+                opt.setAttribute("data-course", o.course);
+                if (o.value === cur) { opt.selected = true; kept = true; }
+                bSel.appendChild(opt);
+            }
+        });
+        if (resetInvalid && !kept) bSel.value = "";
+    }
+    cSel.addEventListener("change", function () { syncBatches(true); bSel.form.submit(); });
+    bSel.addEventListener("change", function () { bSel.form.submit(); });
+    syncBatches(true);
+})();
+</script>
+{% endblock %}
