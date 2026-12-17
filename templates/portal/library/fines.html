@@ -18,29 +18,29 @@
     <div class="table-wrap"><table class="table-p">
         <thead><tr><th>Reg. no.</th><th>Member</th><th>Book</th><th>Due</th><th>Returned</th><th>Late</th><th>Fine</th>{% if can_edit %}<th></th>{% endif %}</tr></thead>
         <tbody>{% for i in pending %}<tr>
-            <td><strong>{{ i.reg_no }}</strong></td><td>{{ i.member.display_name }}<div class="small text-muted">{{ i.member.get_role_display }}</div></td>
+            <td class="nowrap"><strong>{{ i.reg_no }}</strong></td><td>{{ i.member.display_name }}<div class="small text-muted">{{ i.member.get_role_display }}</div></td>
             <td>{{ i.book.title }}<div class="small text-muted">{{ i.book.accession_no }}</div></td>
-            <td>{{ i.due_on|date:"d M Y" }}</td><td>{{ i.returned_on|date:"d M Y" }}</td><td>{{ i.days_overdue }} d</td><td><strong>₹{{ i.fine|floatformat:0 }}</strong></td>
-            {% if can_edit %}<td class="actions"><a href="{% url 'cms:library_collect_fine' i.pk %}" class="btn-theme btn-sm-p"><i class="fa-solid fa-indian-rupee-sign"></i> Collect</a></td>{% endif %}
+            <td class="nowrap">{{ i.due_on|date:"d M Y" }}</td><td class="nowrap">{{ i.returned_on|date:"d M Y" }}</td><td class="nowrap">{{ i.days_overdue }} d</td><td class="nowrap"><strong>₹{{ i.fine|floatformat:0 }}</strong></td>
+            {% if can_edit %}<td class="actions nowrap"><a href="{% url 'cms:library_collect_fine' i.pk %}" class="btn-theme btn-sm-p"><i class="fa-solid fa-indian-rupee-sign"></i> Collect</a></td>{% endif %}
         </tr>{% empty %}<tr><td colspan="8" class="empty">No unpaid fines. 🎉</td></tr>{% endfor %}</tbody>
     </table></div>
 </div>
 
 <div class="row g-3">
-    <div class="col-lg-6"><div class="card-p">
+    <div class="col-12"><div class="card-p">
         <div class="card-head"><h2>Overdue — fine still growing</h2></div>
         <p class="small text-muted">The fine is fixed when the book is returned. Return it first, then collect.</p>
         <div class="table-wrap"><table class="table-p">
-            <thead><tr><th>Reg. no.</th><th>Book</th><th>Late</th><th>Fine so far</th>{% if can_edit %}<th></th>{% endif %}</tr></thead>
-            <tbody>{% for i in running %}<tr><td><strong>{{ i.reg_no }}</strong><div class="small text-muted">{{ i.member.display_name }}</div></td><td>{{ i.book.title }}</td><td><span class="st st-overdue">{{ i.days_overdue }} d</span></td><td>₹{{ i.current_fine|floatformat:0 }}</td>
-                {% if can_edit %}<td class="actions"><form method="post" action="{% url 'cms:library_return' i.pk %}">{% csrf_token %}<button class="btn-ghost btn-sm-p">Return &amp; collect</button></form></td>{% endif %}</tr>{% empty %}<tr><td colspan="5" class="empty">No overdue books.</td></tr>{% endfor %}</tbody>
+            <thead><tr><th>Reg. no.</th><th>Member</th><th>Book</th><th>Due</th><th>Late</th><th>Fine so far</th>{% if can_edit %}<th></th>{% endif %}</tr></thead>
+            <tbody>{% for i in running %}<tr><td class="nowrap"><strong>{{ i.reg_no }}</strong></td><td>{{ i.member.display_name }}<div class="small text-muted">{{ i.member.get_role_display }}</div></td><td>{{ i.book.title }}<div class="small text-muted">{{ i.book.accession_no }} · {{ i.book.location }}</div></td><td class="nowrap">{{ i.due_on|date:"d M Y" }}</td><td><span class="st st-overdue">{{ i.days_overdue }} d</span></td><td class="nowrap"><strong>₹{{ i.current_fine|floatformat:0 }}</strong></td>
+                {% if can_edit %}<td class="actions nowrap"><form method="post" action="{% url 'cms:library_return' i.pk %}">{% csrf_token %}<button class="btn-ghost btn-sm-p nowrap"><i class="fa-solid fa-rotate-left"></i> Return &amp; collect</button></form></td>{% endif %}</tr>{% empty %}<tr><td colspan="7" class="empty">No overdue books.</td></tr>{% endfor %}</tbody>
         </table></div>
     </div></div>
-    <div class="col-lg-6"><div class="card-p">
-        <div class="card-head"><h2>Recent fine receipts</h2></div>
+    <div class="col-12"><div class="card-p">
+        <div class="card-head"><h2>Recent fine receipts</h2><span class="small text-muted">Latest {{ paid|length }} of {{ paid_count }} · search above to find older ones</span></div>
         <div class="table-wrap"><table class="table-p">
-            <thead><tr><th>Receipt</th><th>Reg. no.</th><th>Amount</th><th>Mode</th><th>Date</th></tr></thead>
-            <tbody>{% for p in paid %}<tr><td><a href="{% url 'cms:library_fine_receipt' p.pk %}">{{ p.receipt_no }}</a></td><td>{{ p.reg_no }}</td><td>₹{{ p.amount|floatformat:0 }}</td><td>{% if p.method == "waived" %}<span class="st st-issued">Waived</span>{% else %}{{ p.get_method_display }}{% endif %}</td><td>{{ p.paid_at|date:"d M, H:i" }}</td></tr>{% empty %}<tr><td colspan="5" class="empty">No fine receipts yet.</td></tr>{% endfor %}</tbody>
+            <thead><tr><th>Receipt</th><th>Reg. no.</th><th>Member</th><th>Book</th><th>Amount</th><th>Mode</th><th>Date &amp; time</th><th>Collected by</th></tr></thead>
+            <tbody>{% for p in paid %}<tr><td class="nowrap"><a href="{% url 'cms:library_fine_receipt' p.pk %}">{{ p.receipt_no }}</a></td><td class="nowrap"><strong>{{ p.reg_no }}</strong></td><td>{{ p.member.display_name }}</td><td>{{ p.issue.book.title }}</td><td class="nowrap">₹{{ p.amount|floatformat:0 }}</td><td class="nowrap">{% if p.method == "waived" %}<span class="st st-issued">Waived</span>{% else %}{{ p.get_method_display }}{% endif %}</td><td class="nowrap">{{ p.paid_at|date:"d M Y, h:i A" }}</td><td>{% if p.collected_by %}{{ p.collected_by.display_name }}{% else %}<span class="small text-muted">Paid online</span>{% endif %}</td></tr>{% empty %}<tr><td colspan="8" class="empty">No fine receipts yet.</td></tr>{% endfor %}</tbody>
         </table></div>
     </div></div>
 </div>

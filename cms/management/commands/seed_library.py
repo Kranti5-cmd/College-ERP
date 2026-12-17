@@ -1,6 +1,6 @@
 """Demo data for the Library module: librarian account, books and issue history."""
 import random
-from datetime import timedelta
+from datetime import datetime, time, timedelta
 from decimal import Decimal
 
 from django.contrib.auth import get_user_model
@@ -95,3 +95,6 @@ class Command(BaseCommand):
                                                       method=random.choice(["cash", "cash", "upi"]), collected_by=lib)
             pay.paid_at = timezone.now()
             pay.mark_success("" if pay.method == "cash" else f"UPI{random.randint(10**9, 10**10)}")
+            paid_on = issue.returned_on + timedelta(days=random.randint(0, 3))
+            pay.paid_at = timezone.make_aware(datetime.combine(min(paid_on, timezone.localdate()), time(random.randint(9, 16), random.choice([0, 15, 30, 45]))))
+            pay.save(update_fields=["paid_at"])

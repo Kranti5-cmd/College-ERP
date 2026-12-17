@@ -286,7 +286,7 @@ def fines(request):
     collected = paid.exclude(method="waived")
     today = timezone.localdate()
     ctx = {
-        "q": term, "pending": pending, "running": running, "paid": paid[:50],
+        "q": term, "pending": pending, "running": running, "paid": paid[:15], "paid_count": paid.count(),
         "pending_total": pending.aggregate(s=Sum("fine"))["s"] or Decimal("0"),
         "running_total": sum((i.current_fine for i in running), Decimal("0")),
         "collected_total": collected.aggregate(s=Sum("amount"))["s"] or Decimal("0"),
