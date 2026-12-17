@@ -1,0 +1,12 @@
+{% extends "portal/base.html" %}
+{% block title %}Pay Library Fine{% endblock %}
+{% block page_title %}Pay Library Fine{% endblock %}
+{% block content %}
+<div class="card-p" style="max-width:560px">
+    <h2 class="h5">₹{{ issue.fine|floatformat:0 }} late fine</h2>
+    <p class="small mb-1"><strong>{{ issue.book.title }}</strong> ({{ issue.book.accession_no }})</p>
+    <p class="small">Due {{ issue.due_on|date:"d M Y" }} · returned {{ issue.returned_on|date:"d M Y" }} · {{ issue.days_overdue }} day{{ issue.days_overdue|pluralize }} late</p>
+    <form method="post" class="d-flex gap-2">{% csrf_token %}<button class="btn-theme"><i class="fa-solid fa-lock"></i> Pay ₹{{ issue.fine|floatformat:0 }} online</button><a href="{% url 'cms:my_library' %}" class="btn-ghost">Cancel</a></form>
+    <p class="small text-muted mt-3 mb-0">You can also pay in cash or UPI at the library counter.</p>
+</div>
+{% endblock %}

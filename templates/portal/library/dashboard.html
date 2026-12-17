@@ -10,6 +10,7 @@
     <a href="{% url 'cms:library_issues' %}?status=issued" class="btn-ghost"><i class="fa-solid fa-rotate-left"></i> Return / renew</a>
     <a href="{% url 'cms:resource_add' 'book' %}" class="btn-ghost"><i class="fa-solid fa-plus"></i> Add book</a>
     <a href="{% url 'cms:library_issues' %}?status=overdue" class="btn-ghost"><i class="fa-solid fa-triangle-exclamation"></i> Overdue ({{ overdue_count }})</a>
+    <a href="{% url 'cms:library_fines' %}" class="btn-ghost"><i class="fa-solid fa-indian-rupee-sign"></i> Late fines</a>
 </div>
 {% endif %}
 
@@ -30,7 +31,7 @@
     <div class="col-6 col-xl-3"><div class="card-p"><div class="stat"><div class="ico blue"><i class="fa-solid fa-users"></i></div><div><div class="val">{{ members_active }}</div><div class="lbl">Members Holding Books</div></div></div></div></div>
     <div class="col-6 col-xl-3"><div class="card-p"><div class="stat"><div class="ico amber"><i class="fa-solid fa-calendar-day"></i></div><div><div class="val">{{ due_today|length }}</div><div class="lbl">Due Today</div></div></div></div></div>
     <div class="col-6 col-xl-3"><div class="card-p"><div class="stat"><div class="ico green"><i class="fa-solid fa-indian-rupee-sign"></i></div><div><div class="val">₹{{ fines_collected|floatformat:0|intcomma }}</div><div class="lbl">Fines Collected</div></div></div></div></div>
-    <div class="col-6 col-xl-3"><div class="card-p"><div class="stat"><div class="ico"><i class="fa-solid fa-hourglass-half"></i></div><div><div class="val">₹{{ fines_pending|floatformat:0|intcomma }}</div><div class="lbl">Fines Pending</div></div></div></div></div>
+    <div class="col-6 col-xl-3"><div class="card-p"><div class="stat"><div class="ico"><i class="fa-solid fa-hourglass-half"></i></div><div><div class="val">₹{{ fines_pending|floatformat:0|intcomma }}</div><div class="lbl"><a href="{% url 'cms:library_fines' %}">Fines Pending →</a></div></div></div></div></div>
 </div>
 
 <div class="row g-3 mb-3">

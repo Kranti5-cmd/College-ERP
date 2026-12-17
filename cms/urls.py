@@ -86,4 +86,9 @@ urlpatterns = [
     path("library/issues/<int:pk>/renew/", library.renew_book, name="library_renew"),
     path("library/issues/<int:pk>/fine-paid/", library.fine_paid, name="library_fine_paid"),
     path("library/mine/", library.my_library, name="my_library"),
+    path("library/fines/", library.fines, name="library_fines"),
+    path("library/issues/<int:pk>/collect-fine/", library.collect_fine, name="library_collect_fine"),
+    path("library/issues/<int:pk>/pay-fine/", library.pay_fine, name="library_pay_fine"),
+    path("library/fines/payments/<int:pk>/callback/", library.fine_callback, name="library_fine_callback"),
+    path("library/fines/payments/<int:pk>/receipt/", library.fine_receipt, name="library_fine_receipt"),
 ]

@@ -1,6 +1,20 @@
 {% extends "portal/base.html" %}
-{% block title %}My Library{% endblock %}
-{% block page_title %}My Library{% endblock %}
+{% block title %}My Library{% if receipts %}<div class="card-p mt-3">
+    <div class="card-head"><h2>Fine receipts</h2></div>
+    <div class="table-wrap"><table class="table-p">
+        <thead><tr><th>Receipt</th><th>Book</th><th>Amount</th><th>Mode</th><th>Date</th></tr></thead>
+        <tbody>{% for p in receipts %}<tr><td><a href="{% url 'cms:library_fine_receipt' p.pk %}">{{ p.receipt_no }}</a></td><td>{{ p.issue.book.title }}</td><td>₹{{ p.amount|floatformat:0 }}</td><td>{{ p.get_method_display }}</td><td>{{ p.paid_at|date:"d M Y" }}</td></tr>{% endfor %}</tbody>
+    </table></div>
+</div>{% endif %}
+{% endblock %}
+{% block page_title %}My Library{% if receipts %}<div class="card-p mt-3">
+    <div class="card-head"><h2>Fine receipts</h2></div>
+    <div class="table-wrap"><table class="table-p">
+        <thead><tr><th>Receipt</th><th>Book</th><th>Amount</th><th>Mode</th><th>Date</th></tr></thead>
+        <tbody>{% for p in receipts %}<tr><td><a href="{% url 'cms:library_fine_receipt' p.pk %}">{{ p.receipt_no }}</a></td><td>{{ p.issue.book.title }}</td><td>₹{{ p.amount|floatformat:0 }}</td><td>{{ p.get_method_display }}</td><td>{{ p.paid_at|date:"d M Y" }}</td></tr>{% endfor %}</tbody>
+    </table></div>
+</div>{% endif %}
+{% endblock %}
 {% block content %}
 <div class="row g-3 mb-3">
     <div class="col-6 col-xl-3"><div class="card-p"><div class="stat"><div class="ico blue"><i class="fa-solid fa-book-open-reader"></i></div><div><div class="val">{{ current|length }} / {{ limit }}</div><div class="lbl">Books with me</div></div></div></div></div>
@@ -8,6 +22,14 @@
     <div class="col-6 col-xl-3"><div class="card-p"><div class="stat"><div class="ico amber"><i class="fa-solid fa-indian-rupee-sign"></i></div><div><div class="val">₹{{ fine_due|floatformat:0 }}</div><div class="lbl">Fine due</div></div></div></div></div>
     <div class="col-6 col-xl-3"><div class="card-p"><div class="stat"><div class="ico green"><i class="fa-solid fa-book"></i></div><div><div class="val">{{ total_read }}</div><div class="lbl">Books returned</div></div></div></div></div>
 </div>
+{% if unpaid %}<div class="card-p mb-3">
+    <div class="card-head"><h2>Late fines to pay</h2></div>
+    <div class="table-wrap"><table class="table-p">
+        <thead><tr><th>Book</th><th>Due</th><th>Returned</th><th>Late</th><th>Fine</th><th></th></tr></thead>
+        <tbody>{% for i in unpaid %}<tr><td>{{ i.book.title }}</td><td>{{ i.due_on|date:"d M Y" }}</td><td>{{ i.returned_on|date:"d M Y" }}</td><td>{{ i.days_overdue }} d</td><td><strong>₹{{ i.fine|floatformat:0 }}</strong></td><td class="actions"><a href="{% url 'cms:library_pay_fine' i.pk %}" class="btn-theme btn-sm-p"><i class="fa-solid fa-lock"></i> Pay online</a></td></tr>{% endfor %}</tbody>
+    </table></div>
+    <p class="small text-muted mt-2 mb-0">You can also pay in cash or UPI at the library counter.</p>
+</div>{% endif %}
 <div class="card-p mb-3">
     <div class="card-head"><h2>Currently borrowed</h2><a href="{% url 'cms:resource_list' 'book' %}" class="small">Browse catalogue</a></div>
     <div class="table-wrap"><table class="table-p">
@@ -23,4 +45,11 @@
         <tbody>{% for i in history %}<tr><td>{{ i.book.title }}</td><td>{{ i.issued_on|date:"d M Y" }}</td><td>{{ i.returned_on|date:"d M Y" }}</td><td>{% if i.fine %}₹{{ i.fine|floatformat:0 }} {% if i.fine_paid %}<span class="text-success small">Paid</span>{% else %}<span class="text-danger small">Unpaid</span>{% endif %}{% else %}—{% endif %}</td></tr>{% empty %}<tr><td colspan="4" class="empty">No history yet.</td></tr>{% endfor %}</tbody>
     </table></div>
 </div>
+{% if receipts %}<div class="card-p mt-3">
+    <div class="card-head"><h2>Fine receipts</h2></div>
+    <div class="table-wrap"><table class="table-p">
+        <thead><tr><th>Receipt</th><th>Book</th><th>Amount</th><th>Mode</th><th>Date</th></tr></thead>
+        <tbody>{% for p in receipts %}<tr><td><a href="{% url 'cms:library_fine_receipt' p.pk %}">{{ p.receipt_no }}</a></td><td>{{ p.issue.book.title }}</td><td>₹{{ p.amount|floatformat:0 }}</td><td>{{ p.get_method_display }}</td><td>{{ p.paid_at|date:"d M Y" }}</td></tr>{% endfor %}</tbody>
+    </table></div>
+</div>{% endif %}
 {% endblock %}
