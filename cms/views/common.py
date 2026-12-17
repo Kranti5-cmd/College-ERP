@@ -200,9 +200,10 @@ def notification_open(request, pk):
     return redirect(n.link or "cms:notifications")
 
 
-@login_required
 def notification_feed(request):
     """Polled by the portal header for live notification updates."""
+    if not request.user.is_authenticated:
+        return JsonResponse({"unread": 0, "latest": []}, status=401)
     since = request.GET.get("since")
     qs = request.user.notifications.all()
     latest = list(qs.filter(is_read=False).values("id", "title", "level", "created_at")[:5])

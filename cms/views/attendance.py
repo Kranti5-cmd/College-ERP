@@ -49,7 +49,23 @@ def take_attendance(request):
         sessions = sessions.filter(subject__faculty=request.user)
     elif level(request.user, "attendance") == "dept":
         sessions = sessions.filter(subject__course__department_id=request.user.department_id)
-    return render(request, "portal/attendance/take.html", {"form": form, "sessions": sessions[:20]})
+    subjects_qs = list(form.fields["subject"].queryset)
+    batches_qs = list(form.fields["batch"].queryset)
+    subject_batches = {
+        str(s.pk): [
+            {"id": b.pk, "label": str(b)}
+            for b in sorted(
+                (b for b in batches_qs if b.course_id == s.course_id),
+                key=lambda b: (b.current_semester != s.semester, -b.start_year, b.section),
+            )
+        ]
+        for s in subjects_qs
+    }
+    return render(request, "portal/attendance/take.html", {
+        "form": form,
+        "sessions": sessions[:20],
+        "subject_batches_json": json.dumps(subject_batches),
+    })
 
 
 @module_required("attendance", FULL, "mark", "dept")

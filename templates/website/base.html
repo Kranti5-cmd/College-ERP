@@ -367,7 +367,7 @@
             <div class="tab-pane fade active show" id="pills-home" role="tabpanel" aria-labelledby="pills-home-tab">
                 <h3 class="box-title mb-30">Sign in to your account</h3>
                 <div class="th-login-form">
-                    <form action="{% url 'accounts:login' %}" method="POST" class="login-form">
+                    <form action="{% url 'accounts:login' %}" method="POST" class="login-form" onsubmit="var b=this.querySelector('button[type=submit]');if(b.disabled)return false;b.disabled=true;">
                         {% csrf_token %}
                         <input type="hidden" name="next" value="{% url 'cms:dashboard' %}">
                         <input type="hidden" name="remember" value="on">

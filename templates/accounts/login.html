@@ -8,7 +8,7 @@
     <h2 class="h3 mt-3 mb-1">Sign in to GIFT Portal</h2>
     <p class="mb-0">Students, parents, faculty, staff and recruiters</p>
 </div>
-<form method="post" novalidate>
+<form method="post" novalidate onsubmit="var b=this.querySelector('button[type=submit]');if(b.disabled)return false;b.disabled=true;">
     {% csrf_token %}
     <input type="hidden" name="next" value="{{ request.GET.next }}">
     {% include "website/partials/form_fields.html" with wide_fields="username password" %}

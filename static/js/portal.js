@@ -38,10 +38,14 @@
 
     // Live notifications: poll the feed and update the bell
     function esc(s) { var d = document.createElement("div"); d.textContent = s; return d.innerHTML; }
+    var notifTimer = null;
     function refresh() {
         if (!window.PORTAL) return;
         fetch(window.PORTAL.feed, { credentials: "same-origin", headers: { "X-Requested-With": "fetch" } })
-            .then(function (r) { return r.ok ? r.json() : null; })
+            .then(function (r) {
+                if (r.status === 401 && notifTimer) { clearInterval(notifTimer); notifTimer = null; }
+                return r.ok ? r.json() : null;
+            })
             .then(function (data) {
                 if (!data) return;
                 var badge = document.getElementById("notifCount");
@@ -55,7 +59,7 @@
             }).catch(function () {});
     }
     refresh();
-    setInterval(refresh, 30000);
+    notifTimer = setInterval(refresh, 30000);
 
     // Charts: <canvas data-chart='{"type":"bar","labels":[],"datasets":[...]}'>
     var palette = ["#D3224D", "#2563eb", "#1f9d55", "#e6a100", "#7c3aed", "#0891b2", "#ea580c", "#64748b"];

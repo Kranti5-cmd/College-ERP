@@ -83,13 +83,18 @@ class SessionForm(forms.Form):
 
     def __init__(self, user, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        subjects = m.Subject.objects.select_related("course")
+        subjects = m.Subject.objects.select_related("course").order_by("course__code", "semester", "code")
         if not user.is_superuser and user.role == "faculty":
             subjects = subjects.filter(faculty=user)
         elif user.role == "hod":
             subjects = subjects.filter(course__department_id=user.department_id)
         self.fields["subject"].queryset = subjects
-        self.fields["batch"].queryset = m.Batch.objects.filter(course__in=subjects.values("course")).distinct()
+        self.fields["batch"].queryset = (
+            m.Batch.objects.filter(course__in=subjects.values("course"))
+            .select_related("course")
+            .order_by("course__code", "-start_year", "section")
+            .distinct()
+        )
 
     def clean(self):
         data = super().clean()
@@ -129,12 +134,23 @@ class MarksSelectForm(forms.Form):
     subject = forms.ModelChoiceField(queryset=m.Subject.objects.none())
 
     def __init__(self, user, *args, **kwargs):
+        from django.db.models import Q
+
         super().__init__(*args, **kwargs)
-        subjects = m.Subject.objects.select_related("course")
+        subjects = m.Subject.objects.select_related("course").order_by("course__code", "semester", "code")
         if user.role == "faculty":
             subjects = subjects.filter(faculty=user)
         self.fields["subject"].queryset = subjects
-        self.fields["exam"].queryset = m.Exam.objects.filter(is_published=False, course__in=subjects.values("course")).distinct()
+        pairs = list(subjects.values_list("course_id", "semester").distinct())
+        exams = m.Exam.objects.filter(is_published=False).select_related("course").order_by("course__code", "semester", "-start_date")
+        if pairs:
+            q_pairs = Q()
+            for cid, sem in pairs:
+                q_pairs |= Q(course_id=cid, semester=sem)
+            exams = exams.filter(q_pairs)
+        else:
+            exams = exams.none()
+        self.fields["exam"].queryset = exams
 
     def clean(self):
         data = super().clean()

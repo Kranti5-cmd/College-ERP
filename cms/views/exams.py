@@ -32,7 +32,17 @@ def exam_schedule(request):
 @module_required("exams", FULL, "marks")
 def marks_entry(request):
     form = MarksSelectForm(request.user, request.GET or None)
-    ctx = {"form": form}
+    exams_qs = list(form.fields["exam"].queryset)
+    subjects_qs = list(form.fields["subject"].queryset)
+    exam_subjects = {
+        str(ex.pk): [
+            {"id": s.pk, "label": str(s)}
+            for s in subjects_qs
+            if s.course_id == ex.course_id and s.semester == ex.semester
+        ]
+        for ex in exams_qs
+    }
+    ctx = {"form": form, "exam_subjects_json": json.dumps(exam_subjects)}
     if form.is_valid():
         exam, subject = form.cleaned_data["exam"], form.cleaned_data["subject"]
         if level(request.user, "exams") == "marks" and subject.faculty_id != request.user.id:

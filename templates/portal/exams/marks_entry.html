@@ -26,3 +26,39 @@
 </div>
 {% endif %}
 {% endblock %}
+{% block extra_js %}
+<script>
+(function () {
+    var examSel = document.getElementById("id_exam");
+    var subjSel = document.getElementById("id_subject");
+    if (!examSel || !subjSel) return;
+    var map = {{ exam_subjects_json|safe }};
+    function syncSubjects() {
+        var current = subjSel.value;
+        var items = map[examSel.value] || [];
+        subjSel.innerHTML = "";
+        if (!items.length) {
+            var opt = document.createElement("option");
+            opt.value = "";
+            opt.textContent = "No subjects configured for this exam";
+            subjSel.appendChild(opt);
+            return;
+        }
+        var found = false;
+        items.forEach(function (item) {
+            var opt = document.createElement("option");
+            opt.value = String(item.id);
+            opt.textContent = item.label;
+            if (String(item.id) === String(current)) {
+                opt.selected = true;
+                found = true;
+            }
+            subjSel.appendChild(opt);
+        });
+        if (!found) subjSel.selectedIndex = 0;
+    }
+    examSel.addEventListener("change", syncSubjects);
+    syncSubjects();
+})();
+</script>
+{% endblock %}

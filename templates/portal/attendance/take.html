@@ -19,3 +19,39 @@
     </div></div>
 </div>
 {% endblock %}
+{% block extra_js %}
+<script>
+(function () {
+    var subjSel = document.getElementById("id_subject");
+    var batchSel = document.getElementById("id_batch");
+    if (!subjSel || !batchSel) return;
+    var map = {{ subject_batches_json|safe }};
+    function syncBatches() {
+        var current = batchSel.value;
+        var items = map[subjSel.value] || [];
+        batchSel.innerHTML = "";
+        if (!items.length) {
+            var opt = document.createElement("option");
+            opt.value = "";
+            opt.textContent = "No batches for this subject";
+            batchSel.appendChild(opt);
+            return;
+        }
+        var found = false;
+        items.forEach(function (item) {
+            var opt = document.createElement("option");
+            opt.value = String(item.id);
+            opt.textContent = item.label;
+            if (String(item.id) === String(current)) {
+                opt.selected = true;
+                found = true;
+            }
+            batchSel.appendChild(opt);
+        });
+        if (!found) batchSel.selectedIndex = 0;
+    }
+    subjSel.addEventListener("change", syncBatches);
+    syncBatches();
+})();
+</script>
+{% endblock %}
