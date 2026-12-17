@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import views
+from . import library_fine, views
 
 app_name = "website"
 
@@ -22,4 +22,9 @@ urlpatterns = [
     path("faq/", views.faq, name="faq"),
     path("contact/", views.contact, name="contact"),
     path("search/", views.search, name="search"),
+    path("library-fine/", library_fine.library_fine, name="library_fine"),
+    path("library-fine/exit/", library_fine.library_fine_logout, name="library_fine_logout"),
+    path("library-fine/<int:pk>/pay/", library_fine.library_fine_pay, name="library_fine_pay"),
+    path("library-fine/payments/<int:pk>/callback/", library_fine.library_fine_callback, name="library_fine_callback"),
+    path("library-fine/payments/<int:pk>/receipt/", library_fine.library_fine_receipt, name="library_fine_receipt"),
 ]

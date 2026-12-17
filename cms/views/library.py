@@ -344,15 +344,28 @@ def pay_fine(request, pk):
     issue = _own_unpaid_issue(request.user, pk)
     if request.method != "POST":
         return render(request, "portal/library/pay_fine.html", {"issue": issue})
-    pay = m.LibraryFinePayment.objects.create(issue=issue, member=request.user, reg_no=issue.reg_no, amount=issue.fine, method="online")
-    if settings.RAZORPAY_KEY_ID and settings.RAZORPAY_KEY_SECRET:
-        pay.gateway_order_id = _razorpay_order(pay)["id"]
-        pay.save(update_fields=["gateway_order_id"])
-        return render(request, "portal/library/fine_gateway.html", {"pay": pay, "issue": issue, "live": True,
-                                                                    "key": settings.RAZORPAY_KEY_ID, "amount_paise": int(pay.amount * 100)})
-    pay.gateway_order_id = f"DEMO-LIBF-{pay.pk}-{int(timezone.now().timestamp())}"
+    pay, live = start_online_fine_payment(issue)
+    return render(request, "portal/library/fine_gateway.html", {"pay": pay, "issue": issue, "live": live, "key": settings.RAZORPAY_KEY_ID,
+                                                                "amount_paise": int(pay.amount * 100)})
+
+
+def start_online_fine_payment(issue):
+    """Create an online fine payment and its gateway order (Razorpay when configured, else test mode)."""
+    pay = m.LibraryFinePayment.objects.create(issue=issue, member=issue.member, reg_no=issue.reg_no, amount=issue.fine, method="online")
+    live = bool(settings.RAZORPAY_KEY_ID and settings.RAZORPAY_KEY_SECRET)
+    pay.gateway_order_id = _razorpay_order(pay)["id"] if live else f"DEMO-LIBF-{pay.pk}-{int(timezone.now().timestamp())}"
     pay.save(update_fields=["gateway_order_id"])
-    return render(request, "portal/library/fine_gateway.html", {"pay": pay, "issue": issue, "live": False})
+    return pay, live
+
+
+def verify_fine_gateway(request, pay):
+    """Check the gateway's answer for an online fine payment. Returns (ok, transaction id)."""
+    if settings.RAZORPAY_KEY_SECRET:
+        order_id, pay_id = request.POST.get("razorpay_order_id", ""), request.POST.get("razorpay_payment_id", "")
+        expected = hmac.new(settings.RAZORPAY_KEY_SECRET.encode(), f"{order_id}|{pay_id}".encode(), hashlib.sha256).hexdigest()
+        return order_id == pay.gateway_order_id and hmac.compare_digest(expected, request.POST.get("razorpay_signature", "")), pay_id
+    ok = request.POST.get("result") == "success" and request.POST.get("order") == pay.gateway_order_id
+    return ok, f"DEMOTXN{pay.pk:06d}{int(timezone.now().timestamp()) % 100000}"
 
 
 @login_required
@@ -362,14 +375,7 @@ def fine_callback(request, pk):
     pay = get_object_or_404(m.LibraryFinePayment.objects.select_for_update().select_related("issue__book"), pk=pk, member=request.user)
     if pay.status == "success":
         return redirect("cms:library_fine_receipt", pay.pk)
-    if settings.RAZORPAY_KEY_SECRET:
-        order_id, pay_id = request.POST.get("razorpay_order_id", ""), request.POST.get("razorpay_payment_id", "")
-        expected = hmac.new(settings.RAZORPAY_KEY_SECRET.encode(), f"{order_id}|{pay_id}".encode(), hashlib.sha256).hexdigest()
-        ok = order_id == pay.gateway_order_id and hmac.compare_digest(expected, request.POST.get("razorpay_signature", ""))
-        txn = pay_id
-    else:
-        ok = request.POST.get("result") == "success" and request.POST.get("order") == pay.gateway_order_id
-        txn = f"DEMOTXN{pay.pk:06d}{int(timezone.now().timestamp()) % 100000}"
+    ok, txn = verify_fine_gateway(request, pay)
     if not ok or pay.issue.fine_paid:
         pay.status = "failed"
         pay.save(update_fields=["status", "updated_at"])

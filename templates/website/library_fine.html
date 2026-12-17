@@ -1,0 +1,71 @@
+{% extends "website/base.html" %}
+{% load static %}
+{% block title %}Pay Library Fine — {{ college.name }}{% endblock %}
+{% block breadcrumb %}{% include "website/partials/breadcrumb.html" with title="Pay Library Fine" %}{% endblock %}
+{% block content %}
+<style>
+.lf-card{background:#fff;border:1px solid #e6e9f0;border-radius:16px;padding:28px;box-shadow:0 10px 30px rgba(11,26,51,.06)}
+.lf-table{width:100%;border-collapse:collapse}.lf-table th,.lf-table td{padding:12px 10px;border-bottom:1px solid #eef0f4;text-align:left;vertical-align:middle}
+.lf-table th{font-size:14px;color:#5b6475;font-weight:600;background:#f7f8fb}
+.lf-total{font-size:30px;font-weight:700;color:var(--theme-color,#d3224d)}
+.lf-note{font-size:14px;color:#5b6475}.lf-pay{padding:10px 18px;font-size:14px}
+.lf-err{background:#fff4f6;border:1px solid #f3c1cb;color:#b4163b;border-radius:10px;padding:10px 14px;margin-bottom:16px}
+</style>
+<div class="space">
+    <div class="container th-container4">
+        <div class="row justify-content-center">
+        {% if not member %}
+            <div class="col-lg-6">
+                <div class="lf-card">
+                    <div class="title-area mb-30"><span class="sub-title">CENTRAL LIBRARY</span><h2 class="sec-title">Pay your library late fine online</h2>
+                        <p class="lf-note">Enter your Reg. No. (students) or Employee ID (staff) and the mobile number registered with the college.</p></div>
+                    {% if form.non_field_errors %}<div class="lf-err">{{ form.non_field_errors|join:" " }}</div>{% endif %}
+                    <form method="post" class="site-form">{% csrf_token %}
+                        <div class="form-group mb-3"><label class="form-label">{{ form.reg_no.label }}</label>{{ form.reg_no }}</div>
+                        <div class="form-group mb-4"><label class="form-label">{{ form.mobile.label }}</label>{{ form.mobile }}</div>
+                        <button class="th-btn w-100" type="submit">Check my fines</button>
+                    </form>
+                    <p class="lf-note mt-3 mb-0"><i class="fa-solid fa-shield-halved"></i> Late fine is ₹2 per day after the due date. You can also pay at the library counter.</p>
+                </div>
+            </div>
+        {% else %}
+            <div class="col-lg-10">
+                <div class="lf-card mb-4">
+                    <div class="d-flex justify-content-between flex-wrap gap-3 align-items-center">
+                        <div><span class="sub-title">CENTRAL LIBRARY</span><h3 class="mb-1">{{ member.display_name }}</h3><div class="lf-note">Reg. No. <strong>{{ reg_no }}</strong></div></div>
+                        <div class="text-end"><div class="lf-note">Total fine due</div><div class="lf-total">₹{{ total|floatformat:0 }}</div>
+                            <form method="post" action="{% url 'website:library_fine_logout' %}">{% csrf_token %}<button class="btn btn-link p-0 lf-note">Not you? Exit</button></form></div>
+                    </div>
+                </div>
+                <div class="lf-card mb-4">
+                    <h4 class="mb-3">Fines to pay</h4>
+                    <div class="table-responsive"><table class="lf-table">
+                        <thead><tr><th>Book</th><th>Due date</th><th>Returned</th><th>Days late</th><th>Fine</th><th></th></tr></thead>
+                        <tbody>{% for i in unpaid %}<tr>
+                            <td><strong>{{ i.book.title }}</strong><div class="lf-note">{{ i.book.accession_no }}</div></td>
+                            <td>{{ i.due_on|date:"d M Y" }}</td><td>{{ i.returned_on|date:"d M Y" }}</td><td>{{ i.days_overdue }}</td><td><strong>₹{{ i.fine|floatformat:0 }}</strong></td>
+                            <td class="text-end"><form method="post" action="{% url 'website:library_fine_pay' i.pk %}">{% csrf_token %}<button class="th-btn lf-pay">Pay ₹{{ i.fine|floatformat:0 }}</button></form></td>
+                        </tr>{% empty %}<tr><td colspan="6" class="text-center py-4">🎉 You have no library fines to pay.</td></tr>{% endfor %}</tbody>
+                    </table></div>
+                </div>
+                {% if overdue %}<div class="lf-card mb-4">
+                    <h4 class="mb-1">Books not yet returned</h4>
+                    <p class="lf-note">These are overdue and the fine grows by ₹{{ fine_rate|floatformat:0 }} each day. Return them at the library — the fine can then be paid here.</p>
+                    <div class="table-responsive"><table class="lf-table">
+                        <thead><tr><th>Book</th><th>Due date</th><th>Days late</th><th>Fine so far</th></tr></thead>
+                        <tbody>{% for i in overdue %}<tr><td>{{ i.book.title }}</td><td>{{ i.due_on|date:"d M Y" }}</td><td>{{ i.days_overdue }}</td><td>₹{{ i.current_fine|floatformat:0 }}</td></tr>{% endfor %}</tbody>
+                    </table></div>
+                </div>{% endif %}
+                {% if receipts %}<div class="lf-card">
+                    <h4 class="mb-3">My receipts</h4>
+                    <div class="table-responsive"><table class="lf-table">
+                        <thead><tr><th>Receipt</th><th>Book</th><th>Amount</th><th>Mode</th><th>Date</th></tr></thead>
+                        <tbody>{% for p in receipts %}<tr><td><a href="{% url 'website:library_fine_receipt' p.pk %}">{{ p.receipt_no }}</a></td><td>{{ p.issue.book.title }}</td><td>₹{{ p.amount|floatformat:0 }}</td><td>{{ p.get_method_display }}</td><td>{{ p.paid_at|date:"d M Y" }}</td></tr>{% endfor %}</tbody>
+                    </table></div>
+                </div>{% endif %}
+            </div>
+        {% endif %}
+        </div>
+    </div>
+</div>
+{% endblock %}

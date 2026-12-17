@@ -1,0 +1,28 @@
+{% extends "website/base.html" %}
+{% load static %}
+{% block title %}Receipt {{ p.receipt_no }} — {{ college.name }}{% endblock %}
+{% block breadcrumb %}{% url 'website:library_fine' as back %}{% include "website/partials/breadcrumb.html" with title="Fine Receipt" parent="Pay Library Fine" parent_url=back %}{% endblock %}
+{% block content %}
+<style>
+.rc{background:#fff;border:1px solid #e6e9f0;border-radius:16px;padding:32px;max-width:820px;margin:0 auto}
+.rc table{width:100%;border-collapse:collapse;margin-bottom:18px}.rc th,.rc td{border:1px solid #e3e7ee;padding:9px 12px;font-size:15px}.rc th{background:#f7f8fb;width:22%}
+@media print{.no-print,header,footer,.breadcumb-wrapper,.th-header,.footer-wrapper{display:none!important}.space{padding:0!important}.rc{border:0}}
+</style>
+<div class="space"><div class="container th-container4">
+    <div class="no-print d-flex gap-2 justify-content-center mb-4"><button class="th-btn" onclick="window.print()">Download / Print</button><a class="th-btn style4" href="{% url 'website:library_fine' %}">Back</a></div>
+    <div class="rc">
+        <div class="d-flex align-items-center gap-3 mb-3" style="border-bottom:3px solid #d3224d;padding-bottom:14px"><img src="{% static college.logo %}" alt="" style="height:64px"><div><h4 class="mb-0">{{ college.full_name }}</h4><small>Central Library · {{ college.address }}</small></div></div>
+        <div class="d-flex justify-content-between flex-wrap mb-3"><h5 class="mb-0">LIBRARY FINE RECEIPT</h5><div><strong>Receipt No:</strong> {{ p.receipt_no }}<br><strong>Date:</strong> {{ p.paid_at|date:"d M Y, H:i" }}</div></div>
+        <table>
+            <tr><th>Name</th><td>{{ p.member.display_name }}</td><th>Reg. No.</th><td>{{ p.reg_no }}</td></tr>
+            <tr><th>Book</th><td>{{ issue.book.title }}</td><th>Acc. No.</th><td>{{ issue.book.accession_no }}</td></tr>
+            <tr><th>Due date</th><td>{{ issue.due_on|date:"d M Y" }}</td><th>Returned</th><td>{{ issue.returned_on|date:"d M Y" }}</td></tr>
+            <tr><th>Mode</th><td>{{ p.get_method_display }}</td><th>Transaction</th><td>{{ p.reference|default:"—" }}</td></tr>
+        </table>
+        <table><tr><th style="width:auto">Particulars</th><th style="width:auto;text-align:right">Amount (₹)</th></tr>
+            <tr><td>Late return fine — {{ issue.days_overdue }} day{{ issue.days_overdue|pluralize }}</td><td style="text-align:right">{{ p.amount|floatformat:2 }}</td></tr>
+            <tr><th style="width:auto">Amount received</th><th style="width:auto;text-align:right">{{ p.amount|floatformat:2 }}</th></tr></table>
+        <p style="font-size:13px;color:#5b6475" class="mb-0">This is a computer-generated receipt and does not require a signature.</p>
+    </div>
+</div></div>
+{% endblock %}

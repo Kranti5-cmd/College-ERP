@@ -1,0 +1,34 @@
+{% extends "website/base.html" %}
+{% block title %}Pay Library Fine — {{ college.name }}{% endblock %}
+{% block breadcrumb %}{% url 'website:library_fine' as back %}{% include "website/partials/breadcrumb.html" with title="Payment" parent="Pay Library Fine" parent_url=back %}{% endblock %}
+{% block content %}
+<div class="space"><div class="container th-container4"><div class="row justify-content-center"><div class="col-lg-6">
+    <div style="background:#fff;border:1px solid #e6e9f0;border-radius:16px;padding:28px;box-shadow:0 10px 30px rgba(11,26,51,.06)">
+        {% if not live %}<div class="alert alert-warning small"><strong>Test mode:</strong> no real money moves. The college adds Razorpay keys to switch to live payments.</div>{% endif %}
+        <h3>Pay ₹{{ pay.amount|floatformat:0 }}</h3>
+        <p class="mb-1">{{ member.display_name }} · {{ pay.reg_no }}</p>
+        <p style="color:#5b6475;font-size:14px">Library late fine — {{ issue.book.title }} · Order {{ pay.gateway_order_id }}</p>
+        <form id="payForm" method="post" action="{% url 'website:library_fine_callback' pay.pk %}" class="d-flex gap-2 flex-wrap">{% csrf_token %}
+            <input type="hidden" name="order" value="{{ pay.gateway_order_id }}">
+            {% if live %}<input type="hidden" name="razorpay_order_id"><input type="hidden" name="razorpay_payment_id"><input type="hidden" name="razorpay_signature">
+            <button type="button" id="rzpBtn" class="th-btn"><i class="fa-solid fa-lock"></i> Pay Now</button>
+            {% else %}<button name="result" value="success" class="th-btn">Simulate Successful Payment</button>
+            <button name="result" value="failed" class="th-btn style4">Simulate Failure</button>{% endif %}
+        </form>
+    </div>
+</div></div></div></div>
+{% endblock %}
+{% block extra_js %}{% if live %}
+<script src="https://checkout.razorpay.com/v1/checkout.js"></script>
+<script>
+(function () {
+    var f = document.getElementById("payForm");
+    var rzp = new Razorpay({key: "{{ key }}", amount: {{ amount_paise }}, currency: "INR", name: "{{ college.name|escapejs }}",
+        description: "Library fine {{ pay.reg_no|escapejs }}", order_id: "{{ pay.gateway_order_id }}", theme: {color: "#D3224D"},
+        prefill: {name: "{{ member.display_name|escapejs }}", email: "{{ member.email|escapejs }}", contact: "{{ member.phone|escapejs }}"},
+        handler: function (r) { f.razorpay_order_id.value = r.razorpay_order_id; f.razorpay_payment_id.value = r.razorpay_payment_id; f.razorpay_signature.value = r.razorpay_signature; f.submit(); },
+        modal: {ondismiss: function () { f.submit(); }}});
+    document.getElementById("rzpBtn").onclick = function () { rzp.open(); };
+    rzp.open();
+})();
+</script>{% endif %}{% endblock %}
