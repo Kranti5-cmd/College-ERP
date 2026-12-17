@@ -7,8 +7,15 @@
     <div class="col-lg-8"><div class="card-p">
         <form method="post" class="row g-3">{% csrf_token %}
             {% if form.non_field_errors %}<div class="col-12"><div class="alert alert-danger mb-0">{{ form.non_field_errors }}</div></div>{% endif %}
+            <div class="col-md-6">
+                <label>Reg. no. / Employee ID</label>{{ form.reg_no }}{{ form.reg_no.errors }}
+                <datalist id="regList">{% for reg, m in directory.items %}<option value="{{ reg }}">{{ m.name }} · {{ m.role }}</option>{% endfor %}</datalist>
+            </div>
+            <div class="col-md-6"><label>Member</label>
+                <div id="memberCard" class="lib-card text-muted">Type a reg. no. to see the member.</div>
+            </div>
             <div class="col-12"><label>Book</label>{{ form.book }}{{ form.book.errors }}</div>
-            <div class="col-12"><label>Member (student / faculty)</label>{{ form.member }}{{ form.member.errors }}</div>
+            <div class="col-12"><div id="bookCard" class="lib-card text-muted">Pick a book to see where it is kept.</div></div>
             <div class="col-md-6"><label>Issue date</label>{{ form.issued_on }}{{ form.issued_on.errors }}</div>
             <div class="col-md-6"><label>Due date</label>{{ form.due_on }}{{ form.due_on.errors }}</div>
             <div class="col-12"><label>Remarks (optional)</label>{{ form.remarks }}</div>
@@ -18,12 +25,32 @@
     <div class="col-lg-4"><div class="card-p">
         <div class="card-head"><h2>Library rules</h2></div>
         <ul class="small mb-0 ps-3">
-            <li>Loan period: <strong>{{ loan_days }} days</strong> (renewable once more if not overdue).</li>
+            <li>Loan period: <strong>{{ loan_days }} days</strong> (renewable if not overdue).</li>
             <li>Late fine: <strong>₹{{ fine|floatformat:0 }} per day</strong> after the due date.</li>
             <li>Students can hold up to <strong>{{ limits.student }}</strong> books; faculty up to <strong>{{ limits.faculty }}</strong>.</li>
             <li>Members with an overdue book can't borrow again until it is returned.</li>
-            <li>The member gets a portal notification with the due date.</li>
+            <li>Students use their roll no.; staff use their employee ID.</li>
         </ul>
     </div></div>
 </div>
 {% endblock %}
+{% block extra_js %}<script>
+const L = {{ lookup|safe }};
+const reg = document.getElementById("id_reg_no"), book = document.getElementById("id_book");
+const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+function showMember() {
+    const key = reg.value.trim().toUpperCase(), m = L.members[key], card = document.getElementById("memberCard");
+    if (!key) { card.className = "lib-card text-muted"; card.textContent = "Type a reg. no. to see the member."; return; }
+    if (!m) { card.className = "lib-card lib-bad"; card.textContent = "No member found with this reg. no."; return; }
+    const held = L.holding[key] || 0;
+    card.className = "lib-card lib-ok";
+    card.innerHTML = `<strong>${esc(m.name)}</strong> · ${esc(m.role)}<div class="small">${esc(m.dept)}</div><div class="small">Books with them now: <strong>${held}</strong></div>`;
+}
+function showBook() {
+    const b = L.books[book.value], card = document.getElementById("bookCard");
+    if (!b) { card.className = "lib-card text-muted"; card.textContent = "Pick a book to see where it is kept."; return; }
+    card.className = "lib-card " + (b.available ? "lib-ok" : "lib-bad");
+    card.innerHTML = `<i class="fa-solid fa-location-dot"></i> <strong>${esc(b.location)}</strong><div class="small">${esc(b.title)} — ${esc(b.author)} · ${b.available} of ${b.total} copies on the shelf</div>`;
+}
+reg.addEventListener("input", showMember); book.addEventListener("change", showBook); showMember(); showBook();
+</script>{% endblock %}

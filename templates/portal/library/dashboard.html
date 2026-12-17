@@ -13,6 +13,15 @@
 </div>
 {% endif %}
 
+<div class="card-p mb-3">
+    <div class="card-head"><h2><i class="fa-solid fa-location-dot"></i> Find a book — where is it kept?</h2><a href="{% url 'cms:resource_list' 'book' %}" class="small">Full catalogue</a></div>
+    <form method="get" class="d-flex gap-2 mb-2"><input class="form-control" name="find" value="{{ find }}" placeholder="Type book title, author or acc. no."><button class="btn-theme"><i class="fa-solid fa-magnifying-glass"></i> Find</button></form>
+    {% if find %}<div class="table-wrap"><table class="table-p">
+        <thead><tr><th>Acc. No.</th><th>Book</th><th>Section</th><th>Rack</th><th>Row</th><th>On shelf</th></tr></thead>
+        <tbody>{% for b in found %}<tr><td>{{ b.accession_no }}</td><td>{{ b.title }}<div class="small text-muted">{{ b.author }}</div></td><td>{{ b.section|default:"—" }}</td><td><strong>{{ b.rack|default:"—" }}</strong></td><td><strong>{{ b.row|default:"—" }}</strong></td><td>{% if b.available_copies %}<span class="st st-returned">{{ b.available_copies }} of {{ b.total_copies }}</span>{% else %}<span class="st st-overdue">All issued</span>{% endif %}</td></tr>{% empty %}<tr><td colspan="6" class="empty">No book matches "{{ find }}".</td></tr>{% endfor %}</tbody>
+    </table></div>{% endif %}
+</div>
+
 <div class="row g-3 mb-3">
     <div class="col-6 col-xl-3"><div class="card-p"><div class="stat"><div class="ico blue"><i class="fa-solid fa-book"></i></div><div><div class="val">{{ titles|intcomma }}</div><div class="lbl">Book Titles · {{ total_copies|intcomma }} copies</div></div></div></div></div>
     <div class="col-6 col-xl-3"><div class="card-p"><div class="stat"><div class="ico amber"><i class="fa-solid fa-book-open-reader"></i></div><div><div class="val">{{ issued_now }}</div><div class="lbl">Currently Issued ({{ utilisation }}%)</div></div></div></div></div>
@@ -35,13 +44,14 @@
     <div class="col-lg-7"><div class="card-p">
         <div class="card-head"><h2>Overdue Books</h2><a href="{% url 'cms:library_issues' %}?status=overdue" class="small">View all</a></div>
         <div class="table-wrap"><table class="table-p">
-            <thead><tr><th>Book</th><th>Member</th><th>Due</th><th>Late</th><th>Fine</th>{% if can_manage %}<th></th>{% endif %}</tr></thead>
+            <thead><tr><th>Book</th><th>Reg. no.</th><th>Member</th><th>Due</th><th>Late</th><th>Fine</th>{% if can_manage %}<th></th>{% endif %}</tr></thead>
             <tbody>{% for i in overdue_list %}<tr>
                 <td>{{ i.book.title }}<div class="small text-muted">{{ i.book.accession_no }}</div></td>
+                <td><strong>{{ i.reg_no }}</strong></td>
                 <td>{{ i.member.display_name }}<div class="small text-muted">{{ i.member.get_role_display }}</div></td>
                 <td>{{ i.due_on|date:"d M" }}</td><td><span class="st st-overdue">{{ i.days_overdue }} d</span></td><td>₹{{ i.current_fine|floatformat:0 }}</td>
                 {% if can_manage %}<td class="actions"><form method="post" action="{% url 'cms:library_return' i.pk %}">{% csrf_token %}<input type="hidden" name="next" value="{{ request.path }}"><button class="btn-ghost btn-sm-p">Return</button></form></td>{% endif %}
-            </tr>{% empty %}<tr><td colspan="6" class="empty">No overdue books. 🎉</td></tr>{% endfor %}</tbody>
+            </tr>{% empty %}<tr><td colspan="7" class="empty">No overdue books. 🎉</td></tr>{% endfor %}</tbody>
         </table></div>
     </div></div>
     <div class="col-lg-5"><div class="card-p">
@@ -54,18 +64,18 @@
     <div class="col-lg-7"><div class="card-p">
         <div class="card-head"><h2>Recent Transactions</h2><a href="{% url 'cms:library_issues' %}" class="small">All issues</a></div>
         <div class="table-wrap"><table class="table-p">
-            <thead><tr><th>Book</th><th>Member</th><th>Issued</th><th>Due / Returned</th><th>Status</th></tr></thead>
-            <tbody>{% for i in recent %}<tr><td>{{ i.book.title }}</td><td>{{ i.member.display_name }}</td><td>{{ i.issued_on|date:"d M" }}</td><td>{% if i.returned_on %}{{ i.returned_on|date:"d M" }}{% else %}{{ i.due_on|date:"d M" }}{% endif %}</td><td><span class="st st-{{ i.status|slugify }}">{{ i.status }}</span></td></tr>{% empty %}<tr><td colspan="5" class="empty">No transactions yet.</td></tr>{% endfor %}</tbody>
+            <thead><tr><th>Book</th><th>Reg. no.</th><th>Member</th><th>Issued</th><th>Due / Returned</th><th>Status</th></tr></thead>
+            <tbody>{% for i in recent %}<tr><td>{{ i.book.title }}<div class="small text-muted">{{ i.book.location }}</div></td><td><strong>{{ i.reg_no }}</strong></td><td>{{ i.member.display_name }}</td><td>{{ i.issued_on|date:"d M" }}</td><td>{% if i.returned_on %}{{ i.returned_on|date:"d M" }}{% else %}{{ i.due_on|date:"d M" }}{% endif %}</td><td><span class="st st-{{ i.status|slugify }}">{{ i.status }}</span></td></tr>{% empty %}<tr><td colspan="6" class="empty">No transactions yet.</td></tr>{% endfor %}</tbody>
         </table></div>
     </div></div>
     <div class="col-lg-5 d-flex flex-column gap-3">
         <div class="card-p" style="height:auto">
             <div class="card-head"><h2>Due Today</h2></div>
-            <ul class="list-unstyled mb-0">{% for i in due_today %}<li class="py-2 border-bottom"><strong>{{ i.book.title }}</strong><div class="small text-muted">{{ i.member.display_name }} · {{ i.member.get_role_display }}</div></li>{% empty %}<li class="empty">Nothing due today.</li>{% endfor %}</ul>
+            <ul class="list-unstyled mb-0">{% for i in due_today %}<li class="py-2 border-bottom"><strong>{{ i.book.title }}</strong><div class="small text-muted">{{ i.reg_no }} · {{ i.member.display_name }} · {{ i.member.get_role_display }}</div></li>{% empty %}<li class="empty">Nothing due today.</li>{% endfor %}</ul>
         </div>
         <div class="card-p" style="height:auto">
             <div class="card-head"><h2>Out of Stock</h2></div>
-            <ul class="list-unstyled mb-0">{% for b in low_stock %}<li class="py-2 border-bottom d-flex justify-content-between gap-2"><span>{{ b.title }}<div class="small text-muted">{{ b.accession_no }} · {{ b.total_copies }} cop{{ b.total_copies|pluralize:"y,ies" }}</div></span><span class="st st-overdue align-self-center">0 left</span></li>{% empty %}<li class="empty">Every title has a copy on the shelf.</li>{% endfor %}</ul>
+            <ul class="list-unstyled mb-0">{% for b in low_stock %}<li class="py-2 border-bottom d-flex justify-content-between gap-2"><span>{{ b.title }}<div class="small text-muted">{{ b.accession_no }} · {{ b.location }} · {{ b.total_copies }} cop{{ b.total_copies|pluralize:"y,ies" }}</div></span><span class="st st-overdue align-self-center">0 left</span></li>{% empty %}<li class="empty">Every title has a copy on the shelf.</li>{% endfor %}</ul>
         </div>
     </div>
 </div>
