@@ -1,0 +1,31 @@
+{% extends "portal/base.html" %}
+{% block title %}Payment{% endblock %}
+{% block page_title %}{% if live %}Secure Payment{% else %}Payment Gateway (Test Mode){% endif %}{% endblock %}
+{% block content %}
+<div class="card-p" style="max-width:520px">
+    {% if not live %}<div class="alert alert-warning small"><strong>Test mode:</strong> no real money moves. Add <code>RAZORPAY_KEY_ID</code> and <code>RAZORPAY_KEY_SECRET</code> in <code>.env</code> for live payments.</div>{% endif %}
+    <h2 class="h5">Pay ₹{{ pay.amount|floatformat:0 }} — library fine</h2>
+    <p class="small">{{ issue.book.title }} · Order <code>{{ pay.gateway_order_id }}</code></p>
+    <form id="payForm" method="post" action="{% url 'cms:library_fine_callback' pay.pk %}" class="d-flex gap-2 flex-wrap">{% csrf_token %}
+        <input type="hidden" name="order" value="{{ pay.gateway_order_id }}">
+        {% if live %}<input type="hidden" name="razorpay_order_id"><input type="hidden" name="razorpay_payment_id"><input type="hidden" name="razorpay_signature">
+        <button type="button" id="rzpBtn" class="btn-theme"><i class="fa-solid fa-lock"></i> Pay Now</button>
+        {% else %}<button name="result" value="success" class="btn-theme btn-ok"><i class="fa-solid fa-check"></i> Simulate Successful Payment</button>
+        <button name="result" value="failed" class="btn-ghost btn-danger-p">Simulate Failure</button>{% endif %}
+    </form>
+</div>
+{% endblock %}
+{% block extra_js %}{% if live %}
+<script src="https://checkout.razorpay.com/v1/checkout.js"></script>
+<script>
+(function () {
+    var f = document.getElementById("payForm");
+    var rzp = new Razorpay({key: "{{ key }}", amount: {{ amount_paise }}, currency: "INR", name: "{{ college.name|escapejs }}",
+        description: "Library fine", order_id: "{{ pay.gateway_order_id }}", theme: {color: "#D3224D"},
+        prefill: {name: "{{ request.user.display_name|escapejs }}", email: "{{ request.user.email|escapejs }}"},
+        handler: function (r) { f.razorpay_order_id.value = r.razorpay_order_id; f.razorpay_payment_id.value = r.razorpay_payment_id; f.razorpay_signature.value = r.razorpay_signature; f.submit(); },
+        modal: {ondismiss: function () { f.submit(); }}});
+    document.getElementById("rzpBtn").onclick = function () { rzp.open(); };
+    rzp.open();
+})();
+</script>{% endif %}{% endblock %}

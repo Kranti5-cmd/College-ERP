@@ -900,3 +900,38 @@ def member_reg_no(user):
     if profile and profile.employee_id:
         return profile.employee_id
     return user.username
+
+
+class LibraryFinePayment(TimeStamped):
+    """Late-fine payment for one returned library book: counter collection, online payment or waiver."""
+    METHODS = [("cash", "Cash"), ("upi", "UPI"), ("card", "Card"), ("online", "Online (Gateway)"), ("waived", "Waived")]
+    STATUS = [("created", "Created"), ("success", "Success"), ("failed", "Failed")]
+
+    issue = models.ForeignKey(BookIssue, on_delete=models.CASCADE, related_name="fine_payments")
+    member = models.ForeignKey(User, on_delete=models.CASCADE, related_name="library_fine_payments")
+    reg_no = models.CharField("Reg. no.", max_length=30, blank=True, db_index=True)
+    amount = models.DecimalField(max_digits=8, decimal_places=2)
+    method = models.CharField(max_length=7, choices=METHODS, default="cash")
+    status = models.CharField(max_length=7, choices=STATUS, default="created", db_index=True)
+    reference = models.CharField("Reference / UTR no.", max_length=80, blank=True)
+    gateway_order_id = models.CharField(max_length=80, blank=True)
+    receipt_no = models.CharField(max_length=24, unique=True, null=True, blank=True)
+    remarks = models.CharField(max_length=200, blank=True)
+    paid_at = models.DateTimeField(null=True, blank=True)
+    collected_by = models.ForeignKey(User, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def mark_success(self, reference=""):
+        self.status = "success"
+        self.reference = reference or self.reference
+        self.paid_at = timezone.now()
+        if not self.receipt_no:
+            self.receipt_no = f"LIBF{timezone.now():%y%m}{self.pk:06d}"
+        self.save()
+        self.issue.fine_paid = True
+        self.issue.save(update_fields=["fine_paid", "updated_at"])
+
+    def __str__(self):
+        return f"{self.receipt_no or 'pending'} ₹{self.amount} {self.reg_no}"

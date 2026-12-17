@@ -1,0 +1,30 @@
+{% extends "portal/base.html" %}
+{% block title %}Collect Fine{% endblock %}
+{% block page_title %}Collect Late Fine{% endblock %}
+{% block crumb %}<a href="{% url 'cms:library_fines' %}">Late Fines</a> · Collect{% endblock %}
+{% block content %}
+<div class="row g-3">
+    <div class="col-lg-7"><div class="card-p">
+        <div class="lib-card lib-bad mb-3">
+            <div class="d-flex justify-content-between flex-wrap gap-2"><div><strong>{{ issue.member.display_name }}</strong> · {{ issue.reg_no }}<div class="small">{{ issue.member.get_role_display }}</div></div><div class="h4 mb-0">₹{{ issue.fine|floatformat:0 }}</div></div>
+        </div>
+        <table class="table-p mb-3"><tbody>
+            <tr><th>Book</th><td>{{ issue.book.title }} <span class="small text-muted">({{ issue.book.accession_no }})</span></td></tr>
+            <tr><th>Issued</th><td>{{ issue.issued_on|date:"d M Y" }}</td></tr>
+            <tr><th>Due</th><td>{{ issue.due_on|date:"d M Y" }}</td></tr>
+            <tr><th>Returned</th><td>{{ issue.returned_on|date:"d M Y" }} — <strong>{{ issue.days_overdue }} day{{ issue.days_overdue|pluralize }} late</strong></td></tr>
+            <tr><th>Fine</th><td>{{ issue.days_overdue }} × ₹{{ fine_rate|floatformat:0 }} = <strong>₹{{ issue.fine|floatformat:0 }}</strong></td></tr>
+        </tbody></table>
+        <form method="post" class="row g-3">{% csrf_token %}
+            <div class="col-md-5"><label>Payment mode</label>{{ form.method }}{{ form.method.errors }}</div>
+            <div class="col-md-7"><label>Reference / UTR no.</label>{{ form.reference }}{{ form.reference.errors }}</div>
+            <div class="col-12"><label>Remarks <span class="small text-muted">(needed if waiving)</span></label>{{ form.remarks }}{{ form.remarks.errors }}</div>
+            <div class="col-12 d-flex gap-2"><button class="btn-theme"><i class="fa-solid fa-receipt"></i> Save &amp; print receipt</button><a href="{% url 'cms:library_fines' %}" class="btn-ghost">Later</a></div>
+        </form>
+    </div></div>
+    <div class="col-lg-5"><div class="card-p">
+        <div class="card-head"><h2>Other unpaid fines of {{ issue.reg_no }}</h2></div>
+        <ul class="list-unstyled mb-0">{% for o in others %}<li class="py-2 border-bottom d-flex justify-content-between"><span>{{ o.book.title }}<div class="small text-muted">returned {{ o.returned_on|date:"d M" }}</div></span><a href="{% url 'cms:library_collect_fine' o.pk %}" class="align-self-center">₹{{ o.fine|floatformat:0 }} →</a></li>{% empty %}<li class="empty">None.</li>{% endfor %}</ul>
+    </div></div>
+</div>
+{% endblock %}

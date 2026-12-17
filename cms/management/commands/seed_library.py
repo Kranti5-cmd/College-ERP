@@ -63,6 +63,7 @@ class Command(BaseCommand):
                 b.save(update_fields=["section", "rack", "row", "updated_at"])
             books.append(b)
         if m.BookIssue.objects.exists():
+            self._receipts(lib)
             self.stdout.write("Library issues already exist — skipped history.")
             return
         members = list(User.objects.filter(role__in=[Role.STUDENT, Role.FACULTY], student__isnull=False)[:40]) + \
@@ -84,4 +85,13 @@ class Command(BaseCommand):
             if issue.returned_on is None and (b.available_copies < 1 or m.BookIssue.objects.active().filter(member=u).count() >= 3):
                 continue
             issue.save()
+        self._receipts(lib)
         self.stdout.write(self.style.SUCCESS(f"Library ready: {m.Book.objects.count()} titles, {m.BookIssue.objects.count()} issues. Login: librarian / Gift@2026"))
+
+    def _receipts(self, lib):
+        """Give every fine already marked paid a receipt, so the Late Fines page has history."""
+        for issue in m.BookIssue.objects.filter(fine__gt=0, fine_paid=True, fine_payments__isnull=True):
+            pay = m.LibraryFinePayment.objects.create(issue=issue, member=issue.member, reg_no=issue.reg_no, amount=issue.fine,
+                                                      method=random.choice(["cash", "cash", "upi"]), collected_by=lib)
+            pay.paid_at = timezone.now()
+            pay.mark_success("" if pay.method == "cash" else f"UPI{random.randint(10**9, 10**10)}")

@@ -1,0 +1,25 @@
+{% extends "portal/base.html" %}
+{% load static %}
+{% block title %}Receipt {{ p.receipt_no }}{% endblock %}
+{% block page_title %}Library Fine Receipt{% endblock %}
+{% block content %}
+<div class="no-print mb-3 d-flex gap-2"><button class="btn-theme" onclick="window.print()"><i class="fa-solid fa-download"></i> Download / Print</button><a href="{% if request.user == p.member %}{% url 'cms:my_library' %}{% else %}{% url 'cms:library_fines' %}{% endif %}" class="btn-ghost">Back</a></div>
+<div class="doc">
+    <div class="doc-head"><img src="{% static college.logo %}" alt=""><div><h2>{{ college.full_name }}</h2><small>Central Library · {{ college.address }}</small></div></div>
+    <div class="d-flex justify-content-between flex-wrap mb-3"><h3 class="h5 mb-0">LIBRARY FINE {% if p.method == "waived" %}WAIVER{% else %}RECEIPT{% endif %}</h3><div><strong>Receipt No:</strong> {{ p.receipt_no }}<br><strong>Date:</strong> {{ p.paid_at|date:"d M Y, H:i" }}</div></div>
+    <table class="mb-3">
+        <tr><th>Name</th><td>{{ p.member.display_name }}</td><th>Reg. No.</th><td>{{ p.reg_no }}</td></tr>
+        <tr><th>Book</th><td>{{ issue.book.title }}</td><th>Acc. No.</th><td>{{ issue.book.accession_no }}</td></tr>
+        <tr><th>Due date</th><td>{{ issue.due_on|date:"d M Y" }}</td><th>Returned</th><td>{{ issue.returned_on|date:"d M Y" }}</td></tr>
+        <tr><th>Mode</th><td>{{ p.get_method_display }}</td><th>Reference</th><td>{{ p.reference|default:"—" }}</td></tr>
+    </table>
+    <table>
+        <tr><th>Particulars</th><th class="text-end">Amount (₹)</th></tr>
+        <tr><td>Late return fine — {{ issue.days_overdue }} day{{ issue.days_overdue|pluralize }}</td><td class="text-end">{{ p.amount|floatformat:2 }}</td></tr>
+        {% if p.method == "waived" %}<tr><td>Less: waived{% if p.remarks %} ({{ p.remarks }}){% endif %}</td><td class="text-end">−{{ p.amount|floatformat:2 }}</td></tr>
+        <tr><th>Amount received</th><th class="text-end">0.00</th></tr>
+        {% else %}<tr><th>Amount received</th><th class="text-end">{{ p.amount|floatformat:2 }}</th></tr>{% endif %}
+    </table>
+    <p class="small text-muted mt-3 mb-0">This is a computer-generated receipt and does not require a signature.{% if p.collected_by %} Collected by {{ p.collected_by.display_name }}.{% endif %}</p>
+</div>
+{% endblock %}

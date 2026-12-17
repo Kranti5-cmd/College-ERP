@@ -1,10 +1,18 @@
 """3.8 Library — catalogue, issue / return / renew, fines and the library dashboard."""
+import base64
+import hashlib
+import hmac
 import json
+import urllib.request
 from datetime import timedelta
 from decimal import Decimal
 
 from django import forms
+from django.conf import settings
 from django.contrib import messages
+from django.contrib.auth.decorators import login_required
+from django.db import transaction
+from django.urls import reverse
 from django.contrib.auth import get_user_model
 from django.core.paginator import Paginator
 from django.db.models import Count, Q, Sum
@@ -17,7 +25,7 @@ from accounts.models import Role
 from accounts.utils import audit, notify
 
 from .. import models as m
-from ..permissions import FULL, module_required
+from ..permissions import FULL, can, module_required
 
 User = get_user_model()
 MEMBER_ROLES = [Role.STUDENT, Role.FACULTY, Role.HOD]
@@ -217,7 +225,8 @@ def return_book(request, pk):
     issue.mark_returned()
     audit(request, "library.return", issue, f"fine ₹{issue.fine}")
     if issue.fine:
-        messages.warning(request, f"'{issue.book.title}' returned {issue.days_overdue} day(s) late — fine ₹{issue.fine}.")
+        messages.warning(request, f"'{issue.book.title}' returned {issue.days_overdue} day(s) late — fine ₹{issue.fine}. Collect it now or later from Late Fines.")
+        return redirect("cms:library_collect_fine", issue.pk)
     else:
         messages.success(request, f"'{issue.book.title}' returned on time.")
     return redirect(request.POST.get("next") or "cms:library_issues")
@@ -237,15 +246,147 @@ def renew_book(request, pk):
     return redirect(request.POST.get("next") or "cms:library_issues")
 
 
-@require_POST
 @module_required("library", FULL)
 def fine_paid(request, pk):
-    issue = get_object_or_404(m.BookIssue, pk=pk, returned_on__isnull=False)
-    issue.fine_paid = True
-    issue.save(update_fields=["fine_paid", "updated_at"])
-    audit(request, "library.fine_paid", issue, f"₹{issue.fine}")
-    messages.success(request, f"Fine of ₹{issue.fine} marked as collected.")
-    return redirect(request.POST.get("next") or "cms:library_issues")
+    """Old 'Fine paid' button — fines are now collected with a receipt."""
+    return redirect("cms:library_collect_fine", pk)
+
+
+# --------------------------------------------------------------------------- late fines
+class CollectFineForm(forms.Form):
+    method = forms.ChoiceField(choices=[c for c in m.LibraryFinePayment.METHODS if c[0] != "online"],
+                               widget=forms.Select(attrs={"class": "form-select"}))
+    reference = forms.CharField(label="Reference / UTR no.", required=False, max_length=80,
+                                widget=forms.TextInput(attrs={"class": "form-control", "placeholder": "UPI / card ref. — leave blank for cash"}))
+    remarks = forms.CharField(required=False, max_length=200, widget=forms.TextInput(attrs={"class": "form-control"}))
+
+    def clean(self):
+        data = super().clean()
+        if data.get("method") in ("upi", "card") and not data.get("reference"):
+            self.add_error("reference", "Enter the UPI / card reference number.")
+        if data.get("method") == "waived" and not data.get("remarks"):
+            self.add_error("remarks", "Give a reason for waiving the fine.")
+        return data
+
+
+def _unpaid_fines():
+    return m.BookIssue.objects.filter(returned_on__isnull=False, fine__gt=0, fine_paid=False)
+
+
+@module_required("library", FULL, "view")
+def fines(request):
+    term = request.GET.get("q", "").strip()
+    pending = _unpaid_fines().select_related("book", "member").order_by("returned_on")
+    running = m.BookIssue.objects.overdue().select_related("book", "member").order_by("due_on")
+    paid = m.LibraryFinePayment.objects.filter(status="success").select_related("issue__book", "member", "collected_by")
+    if term:
+        flt = Q(reg_no__icontains=term) | Q(member__first_name__icontains=term) | Q(member__last_name__icontains=term)
+        pending, running = pending.filter(flt | Q(book__title__icontains=term)), running.filter(flt | Q(book__title__icontains=term))
+        paid = paid.filter(flt | Q(receipt_no__icontains=term))
+    collected = paid.exclude(method="waived")
+    today = timezone.localdate()
+    ctx = {
+        "q": term, "pending": pending, "running": running, "paid": paid[:50],
+        "pending_total": pending.aggregate(s=Sum("fine"))["s"] or Decimal("0"),
+        "running_total": sum((i.current_fine for i in running), Decimal("0")),
+        "collected_total": collected.aggregate(s=Sum("amount"))["s"] or Decimal("0"),
+        "collected_today": collected.filter(paid_at__date=today).aggregate(s=Sum("amount"))["s"] or Decimal("0"),
+        "waived_total": paid.filter(method="waived").aggregate(s=Sum("amount"))["s"] or Decimal("0"),
+        "by_method": [dict(r, label=dict(m.LibraryFinePayment.METHODS).get(r["method"], r["method"]))
+                      for r in collected.values("method").annotate(n=Count("id"), s=Sum("amount")).order_by("-s")],
+        "fine_rate": m.LIBRARY_FINE_PER_DAY,
+        "can_edit": request.user.is_superuser or request.user.role in (Role.SUPERADMIN, Role.LIBRARIAN),
+    }
+    return render(request, "portal/library/fines.html", ctx)
+
+
+@module_required("library", FULL)
+def collect_fine(request, pk):
+    issue = get_object_or_404(m.BookIssue.objects.select_related("book", "member"), pk=pk)
+    if not issue.is_returned:
+        messages.error(request, "Return the book first — the fine is fixed on the return date.")
+        return redirect("cms:library_issues")
+    if issue.fine_paid or not issue.fine:
+        messages.info(request, "There is no unpaid fine on this book.")
+        return redirect("cms:library_fines")
+    form = CollectFineForm(request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        d = form.cleaned_data
+        with transaction.atomic():
+            pay = m.LibraryFinePayment.objects.create(issue=issue, member=issue.member, reg_no=issue.reg_no, amount=issue.fine,
+                                                      method=d["method"], remarks=d["remarks"], collected_by=request.user)
+            pay.mark_success(d["reference"])
+        audit(request, "library.fine_collected" if pay.method != "waived" else "library.fine_waived", pay, f"₹{pay.amount} {pay.method}")
+        notify(issue.member, "Library fine " + ("waived" if pay.method == "waived" else "paid"),
+               f"₹{pay.amount} for '{issue.book.title}'. Receipt {pay.receipt_no}.", reverse("cms:library_fine_receipt", args=[pay.pk]), "success")
+        messages.success(request, f"Fine of ₹{pay.amount} {'waived' if pay.method == 'waived' else 'collected'} — receipt {pay.receipt_no}.")
+        return redirect("cms:library_fine_receipt", pay.pk)
+    others = _unpaid_fines().filter(member=issue.member).exclude(pk=issue.pk).select_related("book")
+    return render(request, "portal/library/collect_fine.html", {"issue": issue, "form": form, "others": others,
+                                                                "fine_rate": m.LIBRARY_FINE_PER_DAY})
+
+
+def _own_unpaid_issue(user, pk):
+    return get_object_or_404(_unpaid_fines().select_related("book"), pk=pk, member=user)
+
+
+def _razorpay_order(pay):
+    auth = base64.b64encode(f"{settings.RAZORPAY_KEY_ID}:{settings.RAZORPAY_KEY_SECRET}".encode()).decode()
+    body = json.dumps({"amount": int(pay.amount * 100), "currency": "INR", "receipt": f"libfine_{pay.pk}"}).encode()
+    req = urllib.request.Request("https://api.razorpay.com/v1/orders", data=body, method="POST",
+                                 headers={"Authorization": f"Basic {auth}", "Content-Type": "application/json"})
+    with urllib.request.urlopen(req, timeout=15) as resp:
+        return json.loads(resp.read())
+
+
+@module_required("library", "own")
+def pay_fine(request, pk):
+    issue = _own_unpaid_issue(request.user, pk)
+    if request.method != "POST":
+        return render(request, "portal/library/pay_fine.html", {"issue": issue})
+    pay = m.LibraryFinePayment.objects.create(issue=issue, member=request.user, reg_no=issue.reg_no, amount=issue.fine, method="online")
+    if settings.RAZORPAY_KEY_ID and settings.RAZORPAY_KEY_SECRET:
+        pay.gateway_order_id = _razorpay_order(pay)["id"]
+        pay.save(update_fields=["gateway_order_id"])
+        return render(request, "portal/library/fine_gateway.html", {"pay": pay, "issue": issue, "live": True,
+                                                                    "key": settings.RAZORPAY_KEY_ID, "amount_paise": int(pay.amount * 100)})
+    pay.gateway_order_id = f"DEMO-LIBF-{pay.pk}-{int(timezone.now().timestamp())}"
+    pay.save(update_fields=["gateway_order_id"])
+    return render(request, "portal/library/fine_gateway.html", {"pay": pay, "issue": issue, "live": False})
+
+
+@login_required
+@require_POST
+@transaction.atomic
+def fine_callback(request, pk):
+    pay = get_object_or_404(m.LibraryFinePayment.objects.select_for_update().select_related("issue__book"), pk=pk, member=request.user)
+    if pay.status == "success":
+        return redirect("cms:library_fine_receipt", pay.pk)
+    if settings.RAZORPAY_KEY_SECRET:
+        order_id, pay_id = request.POST.get("razorpay_order_id", ""), request.POST.get("razorpay_payment_id", "")
+        expected = hmac.new(settings.RAZORPAY_KEY_SECRET.encode(), f"{order_id}|{pay_id}".encode(), hashlib.sha256).hexdigest()
+        ok = order_id == pay.gateway_order_id and hmac.compare_digest(expected, request.POST.get("razorpay_signature", ""))
+        txn = pay_id
+    else:
+        ok = request.POST.get("result") == "success" and request.POST.get("order") == pay.gateway_order_id
+        txn = f"DEMOTXN{pay.pk:06d}{int(timezone.now().timestamp()) % 100000}"
+    if not ok or pay.issue.fine_paid:
+        pay.status = "failed"
+        pay.save(update_fields=["status", "updated_at"])
+        messages.error(request, "Payment failed or was cancelled. No money was deducted. You can try again.")
+        return redirect("cms:my_library")
+    pay.mark_success(txn)
+    audit(request, "library.fine_paid_online", pay, f"₹{pay.amount} {txn}")
+    messages.success(request, f"Fine paid. Receipt {pay.receipt_no} generated.")
+    return redirect("cms:library_fine_receipt", pay.pk)
+
+
+@login_required
+def fine_receipt(request, pk):
+    pay = get_object_or_404(m.LibraryFinePayment.objects.select_related("issue__book", "member", "collected_by"), pk=pk, status="success")
+    if pay.member_id != request.user.pk and not can(request.user, "library", FULL, "view"):
+        return redirect("cms:my_library")
+    return render(request, "portal/library/fine_receipt.html", {"p": pay, "issue": pay.issue})
 
 
 @module_required("library", "own")
@@ -255,6 +396,8 @@ def my_library(request):
     history = [i for i in mine if i.is_returned]
     limit = m.LIBRARY_MAX_BOOKS["student" if request.user.role == Role.STUDENT else "faculty"]
     ctx = {
+        "unpaid": [i for i in history if i.fine and not i.fine_paid],
+        "receipts": m.LibraryFinePayment.objects.filter(member=request.user, status="success").select_related("issue__book")[:20],
         "current": current, "history": history[:30], "limit": limit,
         "overdue": sum(1 for i in current if i.is_overdue),
         "fine_due": sum((i.current_fine for i in mine if not i.fine_paid), Decimal("0")),

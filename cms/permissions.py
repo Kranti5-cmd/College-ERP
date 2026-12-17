@@ -163,6 +163,7 @@ MENU = [
     ("Library", "Book Catalogue", "fa-book", "cms:resource_list:book", "library", (FULL, "view", "own")),
     ("Library", "Issue Book", "fa-hand-holding", "cms:library_issue", "library", (FULL,)),
     ("Library", "Issues & Returns", "fa-arrow-right-arrow-left", "cms:library_issues", "library", (FULL, "view")),
+    ("Library", "Late Fines", "fa-indian-rupee-sign", "cms:library_fines", "library", (FULL, "view")),
     ("Library", "My Library", "fa-bookmark", "cms:my_library", "library", ("own",)),
 
     ("Hostel Management", "Hostel Dashboard", "fa-hotel", "hostel:dashboard", "hostel", (FULL, "view", "warden")),

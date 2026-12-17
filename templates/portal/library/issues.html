@@ -35,7 +35,7 @@
                 <form method="post" action="{% url 'cms:library_return' i.pk %}" class="d-inline">{% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}"><button class="btn-ghost btn-sm-p">Return</button></form>
                 {% if not i.is_overdue %}<form method="post" action="{% url 'cms:library_renew' i.pk %}" class="d-inline">{% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}"><button class="btn-ghost btn-sm-p">Renew</button></form>{% endif %}
                 {% elif i.fine and not i.fine_paid %}
-                <form method="post" action="{% url 'cms:library_fine_paid' i.pk %}" class="d-inline">{% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}"><button class="btn-ghost btn-sm-p">Fine paid</button></form>
+                <a href="{% url 'cms:library_collect_fine' i.pk %}" class="btn-theme btn-sm-p">Collect ₹{{ i.fine|floatformat:0 }}</a>
                 {% endif %}
             </td>{% endif %}
         </tr>{% empty %}<tr><td colspan="10" class="empty">No records.</td></tr>{% endfor %}</tbody>
