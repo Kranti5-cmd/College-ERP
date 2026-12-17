@@ -19,13 +19,15 @@ from ..services import active_allocation_for, hostels_for_user
 @module_required("hostel", FULL, "view", "warden")
 def dashboard(request):
     today = timezone.localdate()
-    scoped_hostels = hostels_for_user(request.user)
+    mode = request.GET.get("mode", "genuine")
+    is_demo = mode == "demo"
+    scoped_hostels = hostels_for_user(request.user).filter(is_demo=is_demo)
     hostels = scoped_hostels.filter(is_active=True)
 
     rooms = m.HostelRoom.objects.filter(hostel__in=scoped_hostels)
     beds = m.HostelBed.objects.filter(room__hostel__in=scoped_hostels)
     allocs = m.HostelAllocation.objects.filter(
-        hostel__in=scoped_hostels, status__in=["allocated", "checked_in"]
+        hostel__in=scoped_hostels, status__in=["allocated", "checked_in"], is_demo=is_demo
     ).select_related("student__user", "hostel", "room", "bed")
 
     total_beds = beds.count()
@@ -36,7 +38,8 @@ def dashboard(request):
     girls_students = allocs.filter(hostel__hostel_type=m.Hostel.HostelType.GIRLS).count()
 
     hostel_fees = m.HostelFee.objects.filter(
-        Q(allocation__hostel__in=scoped_hostels) | Q(allocation__isnull=True)
+        Q(allocation__hostel__in=scoped_hostels) | Q(allocation__isnull=True),
+        is_demo=is_demo,
     ).select_related("invoice")
     pending_fees = sum((f.balance for f in hostel_fees), Decimal("0"))
 
@@ -111,6 +114,10 @@ def dashboard(request):
     })
 
     return render(request, "portal/hostel/dashboard.html", {
+        "mode": "demo" if is_demo else "genuine",
+        "is_demo": is_demo,
+        "demo_alloc_count": m.HostelAllocation.objects.filter(is_demo=True, status__in=["allocated", "checked_in"]).count(),
+        "genuine_alloc_count": m.HostelAllocation.objects.filter(is_demo=False, status__in=["allocated", "checked_in"]).count(),
         "total_hostels": hostels.count(),
         "total_rooms": rooms.count(),
         "total_beds": total_beds,

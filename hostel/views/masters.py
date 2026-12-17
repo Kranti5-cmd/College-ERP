@@ -15,7 +15,12 @@ from ..services import ensure_hostel_scope, generate_beds_for_room, hostels_for_
 
 @module_required("hostel", FULL, "view", "warden")
 def hostel_list(request):
-    qs = hostels_for_user(request.user).select_related("warden", "chief_warden")
+    mode = request.GET.get("mode", "genuine")
+    is_demo = mode == "demo"
+    base = hostels_for_user(request.user)
+    demo_count = base.filter(is_demo=True).count()
+    genuine_count = base.filter(is_demo=False).count()
+    qs = base.filter(is_demo=is_demo).select_related("warden", "chief_warden")
     q = request.GET.get("q", "").strip()
     htype = request.GET.get("type", "")
     if q:
@@ -24,6 +29,10 @@ def hostel_list(request):
         qs = qs.filter(hostel_type=htype)
     can_edit = can(request.user, "hostel", FULL)
     return render(request, "portal/hostel/hostel_list.html", {
+        "mode": "demo" if is_demo else "genuine",
+        "is_demo": is_demo,
+        "demo_count": demo_count,
+        "genuine_count": genuine_count,
         "hostels": qs,
         "q": q,
         "htype": htype,
@@ -137,10 +146,19 @@ def room_form(request, pk=None):
         audit(request, f"hostel.room_{'update' if obj else 'create'}", room)
         messages.success(request, f"Room '{room.room_code}' saved.")
         return redirect("hostel:room_detail", room.pk)
+    empty_alert = ""
+    if not form.fields["floor"].queryset.exists():
+        from django.urls import reverse
+        empty_alert = (
+            f'No floors exist yet. Open a hostel in '
+            f'<a href="{reverse("hostel:hostel_list")}"><strong>Hostels &amp; Rooms</strong></a> '
+            f'and add a Block and Floor before creating a room.'
+        )
     return render(request, "portal/hostel/form.html", {
         "title": "Edit Room" if obj else "Add Hostel Room",
         "back_url": "hostel:hostel_list",
         "form": form,
+        "empty_alert": empty_alert,
     })
 
 

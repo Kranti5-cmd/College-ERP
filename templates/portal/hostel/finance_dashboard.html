@@ -2,8 +2,31 @@
 {% load humanize %}
 {% block title %}Hostel Finance &amp; Revenue{% endblock %}
 {% block page_title %}Hostel Finance &amp; Revenue Dashboard{% endblock %}
-{% block crumb %}Live revenue, collections, dues &amp; automated monthly billing{% endblock %}
+{% block crumb %}Live revenue, AC/Non-AC analytics, Monthly vs Annual plans, discounts &amp; dues{% endblock %}
 {% block content %}
+<div class="card-p mb-3 py-2 px-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
+    <div class="d-flex align-items-center gap-2">
+        <span class="small fw-semibold text-muted">Data Scope:</span>
+        <a href="?mode=genuine" class="btn-sm-p {% if not is_demo %}btn-theme{% else %}btn-ghost{% endif %}">Genuine ERP Records ({{ genuine_alloc_count }})</a>
+        <a href="?mode=demo" class="btn-sm-p {% if is_demo %}btn-theme{% else %}btn-ghost{% endif %}"><i class="fa-solid fa-flask"></i> Isolated DEMO Records ({{ demo_alloc_count }})</a>
+    </div>
+    <div class="d-flex gap-2 flex-wrap">
+        <a href="{% url 'hostel:discount_list' %}?mode={{ mode }}" class="btn-ghost btn-sm-p">
+            <i class="fa-solid fa-tags"></i> Discounts &amp; Scholarships
+            {% if pending_discounts %}<span class="badge bg-danger ms-1">{{ pending_discounts }}</span>{% endif %}
+        </a>
+        <a href="{% url 'hostel:room_fee_setup' %}" class="btn-ghost btn-sm-p"><i class="fa-solid fa-sliders"></i> AC/Non-AC Fee Setup</a>
+        <a href="{% url 'hostel:fee_structure_list' %}" class="btn-ghost btn-sm-p"><i class="fa-solid fa-sitemap"></i> Fee Structures</a>
+    </div>
+</div>
+
+{% if is_demo %}
+<div class="alert alert-warning small mb-3">
+    <i class="fa-solid fa-flask me-1"></i>
+    <strong>DEMO MODE:</strong> Viewing isolated <strong>DEMO-</strong> sample hostel students, invoices &amp; payments. Genuine College ERP records are untouched and excluded here.
+</div>
+{% endif %}
+
 <div class="row g-3 mb-3">
     <div class="col-6 col-md-4 col-xl-3"><div class="card-p"><div class="stat"><div class="ico blue"><i class="fa-solid fa-users"></i></div><div><div class="val">{{ total_students }}</div><div class="lbl">Active Hostel Students</div></div></div></div></div>
     <div class="col-6 col-md-4 col-xl-3"><div class="card-p"><div class="stat"><div class="ico green"><i class="fa-solid fa-door-closed"></i></div><div><div class="val">{{ occupied_rooms }} / {{ vacant_rooms }}</div><div class="lbl">Occupied / Vacant Rooms</div></div></div></div></div>
@@ -13,15 +36,16 @@
     <div class="col-6 col-md-4 col-xl-3"><div class="card-p"><div class="stat"><div class="ico green"><i class="fa-solid fa-indian-rupee-sign"></i></div><div><div class="val">₹{{ total_collected|floatformat:0|intcomma }}</div><div class="lbl">Total Collected</div></div></div></div></div>
     <div class="col-6 col-md-4 col-xl-3"><div class="card-p"><div class="stat"><div class="ico amber"><i class="fa-solid fa-hourglass-half"></i></div><div><div class="val">₹{{ pending_amount|floatformat:0|intcomma }}</div><div class="lbl">Pending (Not Overdue)</div></div></div></div></div>
     <div class="col-6 col-md-4 col-xl-3"><div class="card-p"><div class="stat"><div class="ico"><i class="fa-solid fa-triangle-exclamation"></i></div><div><div class="val">₹{{ overdue_amount|floatformat:0|intcomma }}</div><div class="lbl">Overdue Amount</div></div></div></div></div>
+    <div class="col-6 col-md-6"><div class="card-p"><div class="stat"><div class="ico green"><i class="fa-solid fa-award"></i></div><div><div class="val">₹{{ total_annual_discounts|floatformat:0|intcomma }}</div><div class="lbl">Annual Advance Discounts Given</div></div></div></div></div>
+    <div class="col-6 col-md-6"><div class="card-p"><div class="stat"><div class="ico blue"><i class="fa-solid fa-graduation-cap"></i></div><div><div class="val">₹{{ total_scholarship_discounts|floatformat:0|intcomma }}</div><div class="lbl">Scholarship / Special Discounts Approved</div></div></div></div></div>
 </div>
 
-{% if can_edit %}
+{% if can_edit and not is_demo %}
 <div class="card-p mb-3">
     <div class="card-head">
         <h2>Automated Monthly Billing &amp; Actions</h2>
         <div class="d-flex flex-wrap gap-2">
-            <a href="{% url 'hostel:room_fee_setup' %}" class="btn-ghost btn-sm-p"><i class="fa-solid fa-sliders"></i> Room Fee Setup</a>
-            <a href="{% url 'hostel:fee_list' %}" class="btn-ghost btn-sm-p"><i class="fa-solid fa-list"></i> All Invoices</a>
+            <a href="{% url 'hostel:fee_list' %}?mode={{ mode }}" class="btn-ghost btn-sm-p"><i class="fa-solid fa-list"></i> All Invoices</a>
             <a href="{% url 'hostel:fee_manual' %}" class="btn-ghost btn-sm-p"><i class="fa-solid fa-plus"></i> Assign Fee / Fine</a>
         </div>
     </div>
@@ -46,6 +70,31 @@
 <div class="row g-3 mb-3">
     <div class="col-lg-6"><div class="card-p"><div class="card-head"><h2>Month-Wise Revenue (₹)</h2></div><div class="chart-box"><canvas id="cRevMonth"></canvas></div></div></div>
     <div class="col-lg-6"><div class="card-p"><div class="card-head"><h2>Room-Sharing-Wise Revenue (₹)</h2></div><div class="chart-box"><canvas id="cRevSharing"></canvas></div></div></div>
+</div>
+
+<div class="row g-3 mb-3">
+    <div class="col-lg-6"><div class="card-p">
+        <div class="card-head"><h2>AC vs Non-AC Revenue Breakdown</h2></div>
+        <div class="table-wrap"><table class="table-p">
+            <thead><tr><th>Room Category</th><th>Students</th><th>Billed (Net)</th><th>Collected</th><th>Pending</th></tr></thead>
+            <tbody>
+            {% for r in ac_rows %}
+            <tr><td><strong>{{ r.label }}</strong></td><td>{{ r.students }}</td><td>₹{{ r.billed|intcomma }}</td><td class="text-success">₹{{ r.collected|intcomma }}</td><td class="text-danger">₹{{ r.pending|intcomma }}</td></tr>
+            {% endfor %}
+            </tbody>
+        </table></div>
+    </div></div>
+    <div class="col-lg-6"><div class="card-p">
+        <div class="card-head"><h2>Monthly vs Annual Plan Breakdown</h2></div>
+        <div class="table-wrap"><table class="table-p">
+            <thead><tr><th>Payment Plan</th><th>Students</th><th>Billed (Net)</th><th>Collected</th><th>Discounts</th><th>Pending</th></tr></thead>
+            <tbody>
+            {% for r in plan_rows %}
+            <tr><td><strong>{{ r.label }}</strong></td><td>{{ r.students }}</td><td>₹{{ r.billed|intcomma }}</td><td class="text-success">₹{{ r.collected|intcomma }}</td><td class="text-primary">₹{{ r.discounts|intcomma }}</td><td class="text-danger">₹{{ r.pending|intcomma }}</td></tr>
+            {% endfor %}
+            </tbody>
+        </table></div>
+    </div></div>
 </div>
 
 <div class="row g-3 mb-3">

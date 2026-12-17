@@ -3,55 +3,32 @@
 {% block title %}Hostel Fees{% endblock %}
 {% block page_title %}Hostel Fees &amp; Finance{% endblock %}
 {% block content %}
-<div class="row g-3 mb-3">
-    <div class="col-md-4">
-        <div class="card-p">
-            <div class="stat">
-                <div class="ico blue"><i class="fa-solid fa-file-invoice-dollar"></i></div>
-                <div>
-                    <div class="val">₹{{ total_expected|floatformat:0|intcomma }}</div>
-                    <div class="lbl">Total Billed (Net)</div>
-                </div>
-            </div>
-        </div>
+<div class="card-p mb-3 py-2 px-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
+    <div class="d-flex align-items-center gap-2">
+        <span class="small fw-semibold text-muted">Scope:</span>
+        <a href="?mode=genuine" class="btn-sm-p {% if not is_demo %}btn-theme{% else %}btn-ghost{% endif %}">Genuine Invoices ({{ genuine_count }})</a>
+        <a href="?mode=demo" class="btn-sm-p {% if is_demo %}btn-theme{% else %}btn-ghost{% endif %}"><i class="fa-solid fa-flask"></i> DEMO Invoices ({{ demo_count }})</a>
     </div>
-    <div class="col-md-4">
-        <div class="card-p">
-            <div class="stat">
-                <div class="ico green"><i class="fa-solid fa-circle-check"></i></div>
-                <div>
-                    <div class="val">₹{{ total_collected|floatformat:0|intcomma }}</div>
-                    <div class="lbl">Collected</div>
-                </div>
-            </div>
-        </div>
-    </div>
-    <div class="col-md-4">
-        <div class="card-p">
-            <div class="stat">
-                <div class="ico"><i class="fa-solid fa-hourglass-half"></i></div>
-                <div>
-                    <div class="val">₹{{ total_pending|floatformat:0|intcomma }}</div>
-                    <div class="lbl">Pending Balance</div>
-                </div>
-            </div>
-        </div>
+    <div class="d-flex gap-2 flex-wrap">
+        <a href="{% url 'hostel:finance_dashboard' %}?mode={{ mode }}" class="btn-ghost btn-sm-p"><i class="fa-solid fa-chart-line"></i> Finance Dashboard</a>
+        <a href="{% url 'hostel:discount_list' %}?mode={{ mode }}" class="btn-ghost btn-sm-p"><i class="fa-solid fa-tags"></i> Discounts &amp; Scholarships</a>
     </div>
 </div>
 
-{% if can_edit %}
+<div class="row g-3 mb-3">
+    <div class="col-md-4"><div class="card-p"><div class="stat"><div class="ico blue"><i class="fa-solid fa-file-invoice-dollar"></i></div><div><div class="val">₹{{ total_expected|floatformat:0|intcomma }}</div><div class="lbl">Total Billed (Net)</div></div></div></div></div>
+    <div class="col-md-4"><div class="card-p"><div class="stat"><div class="ico green"><i class="fa-solid fa-circle-check"></i></div><div><div class="val">₹{{ total_collected|floatformat:0|intcomma }}</div><div class="lbl">Collected</div></div></div></div></div>
+    <div class="col-md-4"><div class="card-p"><div class="stat"><div class="ico"><i class="fa-solid fa-hourglass-half"></i></div><div><div class="val">₹{{ total_pending|floatformat:0|intcomma }}</div><div class="lbl">Pending Balance</div></div></div></div></div>
+</div>
+
+{% if can_edit and not is_demo %}
 <div class="card-p mb-3">
     <div class="card-head">
         <h2>Batch Generate Hostel Fee Invoices</h2>
         <div class="d-flex gap-2 flex-wrap">
-            <a href="{% url 'hostel:finance_dashboard' %}" class="btn-ghost btn-sm-p"><i
-                    class="fa-solid fa-chart-line"></i> Finance Dashboard</a>
-            <a href="{% url 'hostel:room_fee_setup' %}" class="btn-ghost btn-sm-p"><i class="fa-solid fa-sliders"></i>
-                Room Fee Setup</a>
-            <a href="{% url 'hostel:fee_structure_list' %}" class="btn-ghost btn-sm-p"><i
-                    class="fa-solid fa-sitemap"></i> Fee Structures</a>
-            <a href="{% url 'hostel:fee_manual' %}" class="btn-theme btn-sm-p"><i class="fa-solid fa-plus"></i> Assign
-                Individual Fee / Fine</a>
+            <a href="{% url 'hostel:room_fee_setup' %}" class="btn-ghost btn-sm-p"><i class="fa-solid fa-sliders"></i> Room Fee Setup</a>
+            <a href="{% url 'hostel:fee_structure_list' %}" class="btn-ghost btn-sm-p"><i class="fa-solid fa-sitemap"></i> Fee Structures</a>
+            <a href="{% url 'hostel:fee_manual' %}" class="btn-theme btn-sm-p"><i class="fa-solid fa-plus"></i> Assign Individual Fee / Fine</a>
         </div>
     </div>
     <form method="post" action="{% url 'hostel:fee_generate' %}" class="row g-2 align-items-end">{% csrf_token %}
@@ -60,17 +37,30 @@
         {% endfor %}
         <div class="col-md-2"><button class="btn-theme w-100">Generate</button></div>
     </form>
+    {% if not has_fee_structures %}
+    <div class="alert alert-warning small mt-3 mb-0">
+        <i class="fa-solid fa-triangle-exclamation me-1"></i>
+        No active hostel fee structures exist yet. <a href="{% url 'hostel:fee_structure_list' %}"><strong>Configure Fee Structures (Single, 2, 3, 4 Sharing — AC / Non-AC)</strong></a> to populate the dropdown.
+    </div>
+    {% endif %}
 </div>
 {% endif %}
 
 <div class="card-p">
     <div class="toolbar">
         <form method="get">
+            <input type="hidden" name="mode" value="{{ mode }}">
             <input name="q" value="{{ q }}" class="form-control" placeholder="Fee no / roll no / name…">
             <select name="category" class="form-select" onchange="this.form.submit()">
                 <option value="">All Categories</option>
                 {% for k, v in categories %}
                 <option value="{{ k }}" {% if k == category %}selected{% endif %}>{{ v }}</option>
+                {% endfor %}
+            </select>
+            <select name="plan" class="form-select" onchange="this.form.submit()">
+                <option value="">All Plans</option>
+                {% for k, v in plans %}
+                <option value="{{ k }}" {% if k == plan %}selected{% endif %}>{{ v }}</option>
                 {% endfor %}
             </select>
             <select name="status" class="form-select" onchange="this.form.submit()">
@@ -89,7 +79,8 @@
                 <tr>
                     <th>Fee No</th>
                     <th>Student</th>
-                    <th>Billing</th>
+                    <th>Plan / Billing</th>
+                    <th>Discounts</th>
                     <th>Net</th>
                     <th>Paid</th>
                     <th>Balance</th>
@@ -102,21 +93,19 @@
                 {% for hf in page %}
                 <tr>
                     <td><strong>{{ hf.fee_no }}</strong>{% if hf.invoice %}<div class="small text-muted">{{ hf.invoice.invoice_no }}</div>{% endif %}</td>
-                    <td>{{ hf.student.user.display_name }}<div class="small text-muted">{{ hf.student.roll_no }}</div>
-                    </td>
-                    <td>{{ hf.billing_label }}<div class="small text-muted">{{ hf.get_fee_category_display }}</div>
-                    </td>
+                    <td>{{ hf.student.user.display_name }}<div class="small text-muted">{{ hf.student.roll_no }}</div></td>
+                    <td>{{ hf.billing_label }}<div class="small text-muted">{{ hf.get_payment_plan_display }} · {{ hf.get_fee_category_display }}</div></td>
+                    <td class="small text-success">{% if hf.total_discount > 0 %}−₹{{ hf.total_discount|intcomma }}{% else %}—{% endif %}</td>
                     <td>₹{{ hf.net|intcomma }}</td>
                     <td>₹{{ hf.paid|intcomma }}</td>
                     <td><strong>₹{{ hf.balance|intcomma }}</strong></td>
                     <td class="small">{{ hf.due_date|date:"d M Y" }}</td>
                     <td><span class="st st-{{ hf.status|slugify }}">{{ hf.status }}</span></td>
-                    <td class="actions"><a href="{% url 'hostel:fee_detail' hf.pk %}"
-                            class="btn-ghost btn-sm-p">Manage</a></td>
+                    <td class="actions"><a href="{% url 'hostel:fee_detail' hf.pk %}" class="btn-ghost btn-sm-p">Manage</a></td>
                 </tr>
-                {% empty %}<tr>
-                    <td colspan="9" class="empty">No hostel fee records yet.</td>
-                </tr>{% endfor %}
+                {% empty %}
+                <tr><td colspan="10" class="empty">No hostel fee records yet.</td></tr>
+                {% endfor %}
             </tbody>
         </table>
     </div>

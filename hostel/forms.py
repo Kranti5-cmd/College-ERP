@@ -1,3 +1,5 @@
+from decimal import Decimal
+
 from django import forms
 from django.contrib.auth import get_user_model
 from django.utils import timezone
@@ -79,6 +81,7 @@ class HostelRoomForm(forms.ModelForm):
             "floor", "room_number", "room_code", "category", "room_type",
             "capacity", "monthly_rent", "facilities", "status",
         ]
+        labels = {"category": "AC / Non-AC Category"}
         widgets = {"facilities": forms.Textarea(attrs={"rows": 2})}
 
     def __init__(self, *args, hostels_qs=None, **kwargs):
@@ -87,6 +90,9 @@ class HostelRoomForm(forms.ModelForm):
             self.fields["floor"].queryset = m.HostelFloor.objects.filter(
                 block__hostel__in=hostels_qs
             ).select_related("block", "block__hostel")
+        self.fields["category"].choices = list(m.HostelRoom.RoomCategory.choices)
+        if not (self.instance and self.instance.pk):
+            self.fields["category"].initial = m.HostelRoom.AcCategory.NON_AC
 
 
 class HostelBedForm(forms.ModelForm):
@@ -136,10 +142,13 @@ class AdminHostelApplicationForm(HostelApplicationForm):
 
 
 class AllocateBedForm(forms.Form):
-    student = forms.ModelChoiceField(queryset=Student.objects.filter(is_active=True).select_related("user"))
+    student = forms.ModelChoiceField(
+        queryset=Student.objects.filter(is_active=True).exclude(roll_no__startswith="DEMO-").select_related("user")
+    )
     bed = forms.ModelChoiceField(queryset=m.HostelBed.objects.none())
     academic_year = forms.CharField(max_length=9, initial=current_academic_year)
     joining_date = forms.DateField(widget=DateInput(), initial=timezone.localdate)
+    payment_plan = forms.ChoiceField(choices=m.HostelAllocation.PaymentPlan.choices, initial="monthly")
     allocation_type = forms.ChoiceField(choices=m.HostelAllocation.AllocationType.choices, initial="new")
     check_in_now = forms.BooleanField(required=False, initial=True, label="Mark student as checked in immediately")
     generate_first_invoice = forms.BooleanField(
@@ -152,6 +161,7 @@ class AllocateBedForm(forms.Form):
         beds = m.HostelBed.objects.filter(
             is_occupied=False,
             status=m.HostelBed.Status.AVAILABLE,
+            room__hostel__is_demo=False,
             room__status__in=[m.HostelRoom.Status.AVAILABLE, m.HostelRoom.Status.OCCUPIED],
         ).select_related("room", "room__hostel", "room__block")
         if hostels_qs is not None:
@@ -315,19 +325,59 @@ class HostelFeeStructureForm(forms.ModelForm):
     class Meta:
         model = m.HostelFeeStructure
         fields = [
-            "name", "hostel", "room_type", "academic_year", "billing_cycle",
+            "name", "hostel", "room_category", "room_type", "academic_year", "billing_cycle",
             "admission_fee", "room_rent", "mess_fee", "security_deposit",
-            "electricity_charges", "maintenance_charges", "other_charges", "is_active",
+            "electricity_charges", "maintenance_charges", "other_charges", "annual_discount_percent", "is_active",
         ]
+        labels = {
+            "room_category": "Room Category (AC / Non-AC)",
+            "room_type": "Room Sharing Type",
+            "billing_cycle": "Billing Frequency",
+            "room_rent": "Room Rent (₹)",
+            "mess_fee": "Mess Fee (₹)",
+            "security_deposit": "Refundable Security Deposit (₹)",
+        }
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["academic_year"].initial = current_academic_year()
+        self.fields["hostel"].empty_label = "All Active Hostels"
+        self.fields["hostel"].queryset = m.Hostel.objects.filter(is_active=True, is_demo=False)
+        sharing = list(m.HostelRoomFeeConfig.SharingType.choices)
+        if self.instance and self.instance.pk and self.instance.room_type not in dict(sharing):
+            sharing.append((self.instance.room_type, self.instance.get_room_type_display()))
+        self.fields["room_type"].choices = sharing
+        self.fields["room_category"].required = False
+        self.fields["annual_discount_percent"].required = False
+
+    def clean_room_category(self):
+        return self.cleaned_data.get("room_category") or (self.instance.room_category if self.instance.pk else m.HostelRoom.AcCategory.NON_AC)
+
+    def clean_annual_discount_percent(self):
+        val = self.cleaned_data.get("annual_discount_percent")
+        if val is None:
+            return self.instance.annual_discount_percent if self.instance.pk else Decimal("10.00")
+        return val
+
+
+class HostelDiscountRequestForm(forms.ModelForm):
+    class Meta:
+        model = m.HostelDiscountRequest
+        fields = ["student", "hostel_fee", "discount_type", "calc_mode", "value", "reason"]
+        widgets = {"reason": forms.Textarea(attrs={"rows": 3})}
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["student"].queryset = Student.objects.filter(is_active=True).exclude(roll_no__startswith="DEMO-").select_related("user")
+        self.fields["hostel_fee"].queryset = m.HostelFee.objects.filter(is_demo=False).select_related("student__user")
 
 
 class HostelFeeGenerateForm(forms.Form):
-    hostel = forms.ModelChoiceField(queryset=m.Hostel.objects.filter(is_active=True), required=False, empty_label="All Active Hostels")
-    fee_structure = forms.ModelChoiceField(queryset=m.HostelFeeStructure.objects.filter(is_active=True))
+    hostel = forms.ModelChoiceField(queryset=m.Hostel.objects.filter(is_active=True, is_demo=False), required=False, empty_label="All Active Hostels")
+    fee_structure = forms.ModelChoiceField(
+        queryset=m.HostelFeeStructure.objects.filter(is_active=True).select_related("hostel"),
+        empty_label="— Select Fee Structure —",
+    )
     academic_year = forms.CharField(max_length=9, initial=current_academic_year)
     billing_label = forms.CharField(max_length=80, initial="Sem 1 / Term Fee")
     due_date = forms.DateField(widget=DateInput(), initial=lambda: timezone.localdate() + timezone.timedelta(days=15))
@@ -337,17 +387,17 @@ class HostelFeeManualForm(forms.ModelForm):
     class Meta:
         model = m.HostelFee
         fields = [
-            "student", "academic_year", "billing_label", "fee_category",
+            "student", "academic_year", "billing_label", "fee_category", "payment_plan",
             "admission_fee", "room_rent", "mess_fee", "security_deposit",
             "electricity_charges", "maintenance_charges", "other_charges", "fine_amount",
-            "concession", "due_date", "notes",
+            "annual_discount_amount", "scholarship_discount_amount", "concession", "due_date", "notes",
         ]
         widgets = {"due_date": DateInput()}
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["academic_year"].initial = current_academic_year()
-        self.fields["student"].queryset = Student.objects.filter(is_active=True).select_related("user")
+        self.fields["student"].queryset = Student.objects.filter(is_active=True).exclude(roll_no__startswith="DEMO-").select_related("user")
 
 
 class HostelRuleForm(forms.ModelForm):

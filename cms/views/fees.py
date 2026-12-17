@@ -122,7 +122,7 @@ def receipt(request, pk):
 
 @module_required("fees", FULL, "view")
 def invoices(request):
-    qs = m.Invoice.objects.select_related("student__user", "student__course", "student__batch").prefetch_related("payments", "refunds")
+    qs = m.Invoice.objects.exclude(student__roll_no__startswith="DEMO-").select_related("student__user", "student__course", "student__batch").prefetch_related("payments", "refunds")
     q, course, batch, status = (request.GET.get(k, "") for k in ("q", "course", "batch", "status"))
     if q:
         qs = qs.filter(Q(invoice_no__icontains=q) | Q(student__roll_no__icontains=q) | Q(student__user__first_name__icontains=q))
@@ -205,7 +205,7 @@ def invoice_detail(request, pk):
 
 @module_required("fees", FULL, "view")
 def payments(request):
-    qs = m.Payment.objects.select_related("invoice__student__user", "collected_by").exclude(status="created")
+    qs = m.Payment.objects.exclude(invoice__student__roll_no__startswith="DEMO-").select_related("invoice__student__user", "collected_by").exclude(status="created")
     q = request.GET.get("q", "")
     if q:
         qs = qs.filter(Q(receipt_no__icontains=q) | Q(transaction_id__icontains=q) | Q(invoice__student__roll_no__icontains=q))
@@ -242,7 +242,7 @@ def refunds(request):
 @module_required("fees", FULL, "view")
 def fee_reports(request):
     today = timezone.localdate()
-    invs = list(m.Invoice.objects.select_related("student__user", "student__course", "student__parent").prefetch_related("payments", "refunds"))
+    invs = list(m.Invoice.objects.exclude(student__roll_no__startswith="DEMO-").select_related("student__user", "student__course", "student__parent").prefetch_related("payments", "refunds"))
     defaulters = sorted([i for i in invs if i.balance > 0 and i.due_date < today], key=lambda i: i.due_date)
     by_course = {}
     for i in invs:

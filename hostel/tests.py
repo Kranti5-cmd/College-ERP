@@ -561,3 +561,190 @@ class HostelWorkflowTests(TestCase):
         sent = send_hostel_fee_reminders(as_of_date=date(2027, 1, 15))
         self.assertGreaterEqual(sent, 1)
         self.assertTrue(Notification.objects.filter(user=self.stu1.user, title__icontains="Hostel Fee").exists())
+
+    def test_fee_structure_sharing_crud_toggle_and_batch_generate(self):
+        hostel, _, _, room_double = self._setup_hostel_hierarchy()
+        bed_d1 = room_double.beds.first()
+        allocate_bed(
+            student=self.stu1, bed_id=bed_d1.pk, academic_year="2026-2027",
+            user=self.hostel_admin, check_in_now=True,
+        )
+
+        # Admin configures Single, 2, 3, 4 Sharing fee structures via bulk form
+        self.login(self.hostel_admin)
+        r = self.client.post(reverse("hostel:fee_structure_list"), {
+            "save_sharing_structures": "1",
+            "bulk_hostel": hostel.pk,
+            "bulk_academic_year": "2026-2027",
+            "bulk_billing_cycle": "term",
+            "bulk_rent_single": "36000", "bulk_mess_single": "12000", "bulk_dep_single": "5000", "bulk_adm_single": "1000", "bulk_other_single": "0",
+            "bulk_rent_double": "24000", "bulk_mess_double": "12000", "bulk_dep_double": "5000", "bulk_adm_double": "1000", "bulk_other_double": "500",
+            "bulk_rent_triple": "18000", "bulk_mess_triple": "12000", "bulk_dep_triple": "4000", "bulk_adm_triple": "1000", "bulk_other_triple": "0",
+            "bulk_rent_four": "14000", "bulk_mess_four": "12000", "bulk_dep_four": "3000", "bulk_adm_four": "1000", "bulk_other_four": "0",
+        })
+        self.assertRedirects(r, reverse("hostel:fee_structure_list"))
+        self.assertEqual(hm.HostelFeeStructure.objects.filter(is_active=True).count(), 4)
+
+        fs_double = hm.HostelFeeStructure.objects.get(room_type="double", billing_cycle="term")
+        self.assertEqual(fs_double.total, Decimal("42500.00"))
+
+        # Edit fs_double
+        self.client.post(reverse("hostel:fee_structure_edit", args=[fs_double.pk]), {
+            "save_single": "1",
+            "name": "Chanukya 2 Sharing Term 1",
+            "hostel": hostel.pk,
+            "room_type": "double",
+            "academic_year": "2026-2027",
+            "billing_cycle": "semester",
+            "admission_fee": "1000",
+            "room_rent": "25000",
+            "mess_fee": "12000",
+            "security_deposit": "5000",
+            "electricity_charges": "0",
+            "maintenance_charges": "0",
+            "other_charges": "500",
+            "is_active": True,
+        })
+        fs_double.refresh_from_db()
+        self.assertEqual(fs_double.name, "Chanukya 2 Sharing Term 1")
+        self.assertEqual(fs_double.total, Decimal("43500.00"))
+
+        # Verify active structure appears in /portal/hostel/fees/ dropdown
+        fee_page = self.client.get(reverse("hostel:fee_list"))
+        self.assertContains(fee_page, "Chanukya 2 Sharing Term 1")
+
+        # Deactivate single sharing structure -> hidden from dropdown; re-activate -> shown again
+        fs_single = hm.HostelFeeStructure.objects.get(room_type="single")
+        self.client.post(reverse("hostel:fee_structure_toggle", args=[fs_single.pk]), follow=True)
+        fs_single.refresh_from_db()
+        self.assertFalse(fs_single.is_active)
+        self.assertNotContains(self.client.get(reverse("hostel:fee_list")), fs_single.name)
+        self.client.post(reverse("hostel:fee_structure_toggle", args=[fs_single.pk]), follow=True)
+        fs_single.refresh_from_db()
+        self.assertTrue(fs_single.is_active)
+        self.assertContains(self.client.get(reverse("hostel:fee_list")), fs_single.name)
+
+        # Batch generate invoice using selected fs_double
+        self.client.post(reverse("hostel:fee_generate"), {
+            "hostel": hostel.pk,
+            "fee_structure": fs_double.pk,
+            "academic_year": "2026-2027",
+            "billing_label": "Sem 1 Fee",
+            "due_date": (date.today() + timedelta(days=15)).isoformat(),
+        })
+        hf = hm.HostelFee.objects.get(student=self.stu1, fee_structure=fs_double)
+        self.assertEqual(hf.net, Decimal("43500.00"))
+        self.assertIsNotNone(hf.invoice)
+
+    def test_ac_non_ac_fee_chart_annual_discount_and_scholarship_workflow(self):
+        hostel, block, floor, _ = self._setup_hostel_hierarchy()
+        room_ac_single = hm.HostelRoom.objects.create(
+            hostel=hostel, block=block, floor=floor, room_number="301",
+            category="ac", room_type="single", capacity=1, monthly_rent=Decimal("7500"),
+        )
+        bed_ac = hm.HostelBed.objects.create(room=room_ac_single, bed_number="B1")
+
+        # 1. Load initial AC & Non-AC fee chart (configurable defaults)
+        self.login(self.hostel_admin)
+        resp = self.client.post(reverse("hostel:room_fee_setup"), {"load_initial_chart": "1"}, follow=True)
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(hm.HostelRoomFeeConfig.objects.filter(hostel__isnull=True, is_active=True).count(), 8)
+        self.assertEqual(hm.HostelFeeStructure.objects.filter(is_active=True).count(), 16)
+
+        # 2. Admin updates AC Single fee & 12% discount for next academic year -> preserves AY history
+        self.client.post(reverse("hostel:room_fee_setup"), {
+            "save_room_fees": "1",
+            "academic_year": "2027-2028",
+            "fee_ac_single": "9000", "mess_ac_single": "3500", "cap_ac_single": "1",
+            "dep_ac_single": "10000", "adm_ac_single": "2000", "add_ac_single": "0",
+            "disc_ac_single": "12.00", "eff_ac_single": "2027-06-01",
+        })
+        self.assertTrue(hm.HostelRoomFeeConfig.objects.filter(academic_year="2026-2027", room_category="ac", room_type="single").exists())
+        self.assertTrue(hm.HostelRoomFeeConfig.objects.filter(academic_year="2027-2028", room_category="ac", room_type="single", monthly_fee=Decimal("9000")).exists())
+
+        # 3. Allocate stu1 into AC Single on Annual Advance plan (effective today uses active 2026-2027 config: rent 11000, mess 3500, deposit 15000, adm 1000, 10% annual discount)
+        alloc = allocate_bed(
+            student=self.stu1, bed_id=bed_ac.pk, academic_year="2026-2027",
+            user=self.hostel_admin, check_in_now=True,
+            joining_date=date.today(), payment_plan="annual", generate_first_invoice=True,
+        )
+        self.assertEqual(alloc.payment_plan, "annual")
+        hf = hm.HostelFee.objects.get(allocation=alloc)
+        # (11000 + 3500) * 12 = 174000; 10% discount = 17400; + 15000 dep + 1000 adm = 172600 net
+        self.assertEqual(hf.room_rent, Decimal("132000.00"))
+        self.assertEqual(hf.mess_fee, Decimal("42000.00"))
+        self.assertEqual(hf.annual_discount_amount, Decimal("17400.00"))
+        self.assertEqual(hf.net, Decimal("172600.00"))
+
+        # 4. Non-admin (Accountant) cannot approve scholarship; Admin approves 5% scholarship
+        self.client.post(reverse("hostel:discount_list"), {
+            "student": self.stu1.pk,
+            "hostel_fee": hf.pk,
+            "discount_type": "scholarship",
+            "calc_mode": "percent",
+            "value": "5.00",
+            "reason": "Dean's Merit Scholarship",
+        })
+        dr = hm.HostelDiscountRequest.objects.get(student=self.stu1)
+        self.login(self.accountant)
+        deny = self.client.post(reverse("hostel:discount_decide", args=[dr.pk, "approve"]))
+        self.assertEqual(deny.status_code, 403)
+
+        self.login(self.hostel_admin)
+        self.client.post(reverse("hostel:discount_decide", args=[dr.pk, "approve"]), {"remarks": "Approved"})
+        dr.refresh_from_db()
+        hf.refresh_from_db()
+        self.assertEqual(dr.status, "approved")
+        self.assertGreater(hf.scholarship_discount_amount, Decimal("0"))
+        self.assertEqual(hf.invoice.concession, hf.total_discount)
+
+        # Finance dashboard renders AC vs Non-AC & Monthly vs Annual breakdowns
+        fd = self.client.get(reverse("hostel:finance_dashboard"))
+        self.assertEqual(fd.status_code, 200)
+        self.assertContains(fd, "AC vs Non-AC Revenue Breakdown")
+        self.assertContains(fd, "Monthly vs Annual Plan Breakdown")
+
+    def test_50_demo_student_records_isolation(self):
+        from django.core.management import call_command
+
+        hostel, _, _, room = self._setup_hostel_hierarchy()
+        bed1 = room.beds.first()
+        allocate_bed(
+            student=self.stu1, bed_id=bed1.pk, academic_year="2026-2027",
+            user=self.hostel_admin, check_in_now=True,
+            joining_date=date.today(), payment_plan="monthly", generate_first_invoice=True,
+        )
+
+        call_command("seed_hostel_fee_demo")
+
+        demo_allocs = hm.HostelAllocation.objects.filter(is_demo=True)
+        self.assertEqual(demo_allocs.count(), 50)
+        self.assertEqual(hm.HostelFee.objects.filter(is_demo=True).count(), 50)
+        self.assertTrue(demo_allocs.filter(payment_plan="annual").exists())
+        self.assertTrue(demo_allocs.filter(payment_plan="monthly").exists())
+        self.assertTrue(demo_allocs.filter(room__category="ac").exists())
+        self.assertTrue(demo_allocs.filter(room__category="non_ac").exists())
+
+        demo_statuses = {hf.status for hf in hm.HostelFee.objects.filter(is_demo=True)}
+        self.assertTrue({"Paid", "Partially Paid", "Pending", "Overdue"}.issubset(demo_statuses))
+
+        # Genuine mode must show ONLY genuine student count (1 allocation) and exclude DEMO- roll numbers
+        self.login(self.hostel_admin)
+        gen_dash = self.client.get(reverse("hostel:finance_dashboard") + "?mode=genuine")
+        self.assertEqual(gen_dash.context["total_students"], 1)
+        self.assertEqual(gen_dash.context["demo_alloc_count"], 50)
+
+        demo_dash = self.client.get(reverse("hostel:finance_dashboard") + "?mode=demo")
+        self.assertEqual(demo_dash.context["total_students"], 50)
+        self.assertGreater(demo_dash.context["total_annual_discounts"], Decimal("0"))
+        self.assertGreater(demo_dash.context["total_scholarship_discounts"], Decimal("0"))
+
+        # Existing ERP Student list & Invoices & Dashboard must exclude DEMO- records
+        super_u = mk_user("super_demo_chk", Role.SUPERADMIN)
+        self.login(super_u)
+        stu_list = self.client.get(reverse("cms:students"))
+        self.assertEqual(stu_list.status_code, 200)
+        self.assertNotContains(stu_list, "DEMO-26-001")
+        inv_list = self.client.get(reverse("cms:invoices"))
+        self.assertEqual(inv_list.status_code, 200)
+        self.assertNotContains(inv_list, "DEMO-26-001")

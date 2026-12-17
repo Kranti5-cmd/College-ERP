@@ -203,7 +203,7 @@ def enroll(request, pk):
 
 @module_required("admission", FULL, "approve", "view")
 def students(request):
-    qs = m.Student.objects.select_related("user", "course", "batch")
+    qs = m.Student.objects.exclude(roll_no__startswith="DEMO-").select_related("user", "course", "batch")
     if request.user.role == Role.HOD:
         qs = qs.filter(course__department_id=request.user.department_id)
     q, course, batch = request.GET.get("q", "").strip(), request.GET.get("course", ""), request.GET.get("batch", "")

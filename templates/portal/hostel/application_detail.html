@@ -38,12 +38,26 @@
         {% if app.status == 'approved' and not active_alloc %}
         <hr>
         <h3 class="h6">Allocate Available Bed</h3>
+        {% if not avail_beds %}
+        <div class="alert alert-warning small">
+            No available beds exist yet. Create a Block, Floor, Room, and Beds in
+            {% if app.preferred_hostel %}<a href="{% url 'hostel:hostel_detail' app.preferred_hostel.pk %}"><strong>{{ app.preferred_hostel.name }}</strong></a>{% else %}<a href="{% url 'hostel:hostel_list' %}"><strong>Hostels &amp; Rooms</strong></a>{% endif %}
+            before allocating.
+        </div>
+        {% else %}
         <form method="post">{% csrf_token %}
             <div class="mb-2">
                 <label>Select Available Bed</label>
                 <select name="bed" class="form-select" required>
                     <option value="">— Choose Bed —</option>
-                    {% for b in avail_beds %}<option value="{{ b.pk }}">{{ b.bed_code }} ({{ b.room.hostel.name }} · {{ b.room.get_room_type_display }} · ₹{{ b.room.monthly_rent }}/mo)</option>{% endfor %}
+                    {% for b in avail_beds %}<option value="{{ b.pk }}">{{ b.bed_code }} ({{ b.room.hostel.name }} · {{ b.room.ac_label }} {{ b.room.get_room_type_display }} · ₹{{ b.room.monthly_rent }}/mo)</option>{% endfor %}
+                </select>
+            </div>
+            <div class="mb-2">
+                <label>Payment Plan</label>
+                <select name="payment_plan" class="form-select">
+                    <option value="monthly">Monthly Billing Plan</option>
+                    <option value="annual">Annual Advance Plan (Configurable Discount Eligible)</option>
                 </select>
             </div>
             <div class="mb-2"><label>Joining Date</label><input type="date" name="joining_date" value="{% now 'Y-m-d' %}" class="form-control"></div>
@@ -51,6 +65,7 @@
             <div class="form-check mb-2"><input class="form-check-input" type="checkbox" name="generate_first_invoice" value="1" id="gfi" checked><label class="form-check-label" for="gfi">Generate first hostel invoice on admission</label></div>
             <button name="allocate" value="1" class="btn-theme"><i class="fa-solid fa-key"></i> Allocate Bed</button>
         </form>
+        {% endif %}
         {% endif %}
         {% endif %}
     </div></div>

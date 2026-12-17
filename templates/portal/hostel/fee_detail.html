@@ -8,7 +8,8 @@
     <div class="col-lg-6"><div class="card-p">
         <div class="card-head"><h2>Fee Breakdown ({{ hf.billing_label }})</h2><span class="st st-{{ hf.status|slugify }}">{{ hf.status }}</span></div>
         <div class="small mb-3">
-            <p class="mb-1"><strong>Student:</strong> {{ hf.student.user.display_name }} ({{ hf.student.roll_no }})</p>
+            <p class="mb-1"><strong>Student:</strong> {{ hf.student.user.display_name }} ({{ hf.student.roll_no }}){% if hf.is_demo %} <span class="badge bg-warning text-dark">DEMO</span>{% endif %}</p>
+            <p class="mb-1"><strong>Payment Plan:</strong> {{ hf.get_payment_plan_display }}{% if hf.allocation %} · {{ hf.allocation.room.ac_label }} {{ hf.allocation.room.get_room_type_display }}{% endif %}</p>
             <p class="mb-1"><strong>Linked ERP Invoice:</strong> <a href="{% url 'cms:invoice_detail' inv.pk %}">{{ inv.invoice_no }}</a> · Due {{ hf.due_date|date:"d M Y" }}</p>
         </div>
         <table class="table-p">
@@ -21,7 +22,9 @@
             <tr><td>Maintenance Charges</td><td class="text-end">₹{{ hf.maintenance_charges|intcomma }}</td></tr>
             <tr><td>Other Approved Charges</td><td class="text-end">₹{{ hf.other_charges|intcomma }}</td></tr>
             <tr><td>Fines / Recovery</td><td class="text-end">₹{{ hf.fine_amount|intcomma }}</td></tr>
-            <tr><td>Concession</td><td class="text-end text-success">−₹{{ hf.concession|intcomma }}</td></tr>
+            <tr><td>Annual Advance Discount</td><td class="text-end text-success">−₹{{ hf.annual_discount_amount|intcomma }}</td></tr>
+            <tr><td>Scholarship / Special Discount</td><td class="text-end text-success">−₹{{ hf.scholarship_discount_amount|intcomma }}</td></tr>
+            <tr><td>Additional Concession / Credit</td><td class="text-end text-success">−₹{{ hf.concession|intcomma }}</td></tr>
             <tr><th>Net Payable</th><th class="text-end">₹{{ hf.net|intcomma }}</th></tr>
             <tr><td>Paid</td><td class="text-end">₹{{ hf.paid|intcomma }}</td></tr>
             <tr><th>Balance</th><th class="text-end text-danger">₹{{ hf.balance|intcomma }}</th></tr>

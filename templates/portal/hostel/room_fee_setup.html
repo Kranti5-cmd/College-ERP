@@ -1,68 +1,112 @@
 {% extends "portal/base.html" %}
 {% load humanize site_tags %}
 {% block title %}Hostel Room Fee Setup{% endblock %}
-{% block page_title %}Hostel Room Fee Setup{% endblock %}
+{% block page_title %}Hostel Room Fee Setup (AC &amp; Non-AC){% endblock %}
 {% block crumb %}<a href="{% url 'hostel:finance_dashboard' %}">Hostel Finance</a> / Room Fee Setup{% endblock %}
 {% block content %}
-<div class="alert alert-info small mb-3">
-    <i class="fa-solid fa-circle-info me-1"></i>
-    Configure the <strong>per-student monthly fee (₹)</strong> for each room sharing type. When a student is allocated a room, the active fee is locked into their admission record so future rate updates do not silently alter existing invoices.
+<div class="alert alert-info small mb-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
+    <div>
+        <i class="fa-solid fa-circle-info me-1"></i>
+        Configure per-student <strong>Room Rent, Mess Fee, Refundable Deposit, Admission Fee, and Annual Advance Discount (%)</strong> for <strong>Non-AC</strong> and <strong>AC</strong> rooms across Single, Double, Triple, and Four Sharing. Allocated students keep their locked admission rate and plan.
+    </div>
+    {% if can_configure %}
+    <form method="post" class="d-inline">{% csrf_token %}
+        <input type="hidden" name="hostel" value="{{ hostel_id }}">
+        <button name="load_initial_chart" value="1" class="btn-theme btn-sm-p" onclick="return confirm('Load/reset missing AC & Non-AC initial fee chart configurations and structures for the selected academic year?')"><i class="fa-solid fa-table-list"></i> Load Initial AC &amp; Non-AC Fee Chart</button>
+    </form>
+    {% endif %}
 </div>
 
 <div class="card-p mb-3">
     <div class="card-head">
-        <h2>Room Sharing Monthly Fee Configuration</h2>
-        <form method="get" class="d-flex gap-2 align-items-center">
-            <select name="hostel" class="form-select form-select-sm" onchange="this.form.submit()">
+        <h2>AC &amp; Non-AC Room Sharing Fee Configuration</h2>
+        <form method="get" class="d-flex gap-2 align-items-center flex-wrap">
+            <select name="hostel" class="form-select form-select-sm" style="width:auto" onchange="this.form.submit()">
                 <option value="">Institution-Wide Default (All Hostels)</option>
                 {% for h in hostels %}<option value="{{ h.pk }}" {% if h.pk|stringformat:"s" == hostel_id %}selected{% endif %}>{{ h.name }} ({{ h.code }})</option>{% endfor %}
             </select>
+            <input name="ay" value="{{ ay_filter }}" class="form-control form-control-sm" style="width:130px" placeholder="AY e.g. 2026-2027">
+            <button class="btn-ghost btn-sm-p">Filter AY</button>
         </form>
     </div>
 
     <form method="post">{% csrf_token %}
         <input type="hidden" name="hostel" value="{{ hostel_id }}">
-        <div class="row g-3">
-            {% for t in tiers %}
-            <div class="col-md-6">
-                <div class="border rounded p-3 h-100">
-                    <div class="d-flex justify-content-between align-items-center mb-2">
-                        <h3 class="h6 mb-0"><i class="fa-solid fa-bed me-1 text-danger"></i>{{ forloop.counter }}. {{ t.label }}</h3>
-                        {% if t.cfg %}<span class="st st-True">Active: ₹{{ t.cfg.monthly_fee|intcomma }}/mo</span>{% else %}<span class="st st-draft">Not Set</span>{% endif %}
-                    </div>
-                    <div class="row g-2">
-                        <div class="col-md-6">
-                            <label>Monthly Fee per Student (₹)</label>
-                            <input type="number" step="0.01" min="0" name="fee_{{ t.code }}" value="{{ t.cfg.monthly_fee|default:'' }}" class="form-control" placeholder="Enter ₹ amount">
+        <div class="row g-2 mb-3 align-items-end">
+            <div class="col-md-3">
+                <label class="small fw-semibold">Academic Year (Saved to History)</label>
+                <input name="academic_year" value="{{ ay_filter|default:'2026-2027' }}" class="form-control form-control-sm" required>
+            </div>
+            <div class="col-md-9 small text-muted">
+                Every save logs an Academic-Year-wise configuration record so Admins can update rates/discounts anytime while preserving historical fee schedules.
+            </div>
+        </div>
+
+        {% for grp in category_groups %}
+        <div class="mb-4">
+            <div class="d-flex align-items-center gap-2 mb-2">
+                <span class="badge {% if grp.code == 'ac' %}bg-primary{% else %}bg-secondary{% endif %} px-3 py-2">
+                    <i class="fa-solid {% if grp.code == 'ac' %}fa-snowflake{% else %}fa-fan{% endif %} me-1"></i> {{ grp.label }} Rooms
+                </span>
+                <span class="small text-muted">Monthly Room Rent + Mess Fee + Refundable Deposit + Annual Advance Discount (%)</span>
+            </div>
+            <div class="row g-3">
+                {% for t in grp.tiers %}
+                <div class="col-md-6">
+                    <div class="border rounded p-3 h-100">
+                        <div class="d-flex justify-content-between align-items-center mb-2">
+                            <h3 class="h6 mb-0"><i class="fa-solid fa-bed me-1 text-danger"></i>{{ grp.label }} · {{ t.label }}</h3>
+                            {% if t.cfg %}<span class="st st-True">Rent ₹{{ t.cfg.monthly_fee|intcomma }} + Mess ₹{{ t.cfg.mess_fee|intcomma }}/mo</span>{% else %}<span class="st st-draft">Not Set</span>{% endif %}
                         </div>
-                        <div class="col-md-6">
-                            <label>Room Capacity</label>
-                            <input type="number" min="1" name="cap_{{ t.code }}" value="{{ t.cfg.room_capacity|default:t.default_cap }}" class="form-control">
+                        <div class="row g-2">
+                            <div class="col-md-4">
+                                <label>Room Rent / Mo (₹)</label>
+                                <input type="number" step="0.01" min="0" name="fee_{{ t.key }}" value="{{ t.cfg.monthly_fee|default:'' }}" class="form-control form-control-sm calc-trigger" data-tier="{{ t.key }}" placeholder="0">
+                            </div>
+                            <div class="col-md-4">
+                                <label>Mess Fee / Mo (₹)</label>
+                                <input type="number" step="0.01" min="0" name="mess_{{ t.key }}" value="{{ t.cfg.mess_fee|default:'3000' }}" class="form-control form-control-sm calc-trigger" data-tier="{{ t.key }}">
+                            </div>
+                            <div class="col-md-4">
+                                <label>Room Capacity</label>
+                                <input type="number" min="1" name="cap_{{ t.key }}" value="{{ t.cfg.room_capacity|default:t.default_cap }}" class="form-control form-control-sm">
+                            </div>
+                            <div class="col-md-4">
+                                <label>Security Deposit (₹)</label>
+                                <input type="number" step="0.01" min="0" name="dep_{{ t.key }}" value="{{ t.cfg.security_deposit|default:'5000' }}" class="form-control form-control-sm calc-trigger" data-tier="{{ t.key }}">
+                            </div>
+                            <div class="col-md-4">
+                                <label>Admission Fee (₹)</label>
+                                <input type="number" step="0.01" min="0" name="adm_{{ t.key }}" value="{{ t.cfg.admission_fee|default:'0' }}" class="form-control form-control-sm calc-trigger" data-tier="{{ t.key }}">
+                            </div>
+                            <div class="col-md-4">
+                                <label>Additional Charges (₹)</label>
+                                <input type="number" step="0.01" min="0" name="add_{{ t.key }}" value="{{ t.cfg.additional_charges|default:'0' }}" class="form-control form-control-sm calc-trigger" data-tier="{{ t.key }}">
+                            </div>
+                            <div class="col-md-6">
+                                <label>Annual Advance Discount (%)</label>
+                                <input type="number" step="0.01" min="0" max="100" name="disc_{{ t.key }}" value="{{ t.cfg.annual_discount_percent|default:'10.00' }}" class="form-control form-control-sm calc-trigger" data-tier="{{ t.key }}">
+                            </div>
+                            <div class="col-md-6">
+                                <label>Effective Date</label>
+                                <input type="date" name="eff_{{ t.key }}" value="{{ t.effective_date }}" class="form-control form-control-sm">
+                            </div>
                         </div>
-                        <div class="col-md-4">
-                            <label>Security Deposit (₹)</label>
-                            <input type="number" step="0.01" min="0" name="dep_{{ t.code }}" value="{{ t.cfg.security_deposit|default:'0' }}" class="form-control">
-                        </div>
-                        <div class="col-md-4">
-                            <label>Admission Fee (₹)</label>
-                            <input type="number" step="0.01" min="0" name="adm_{{ t.code }}" value="{{ t.cfg.admission_fee|default:'0' }}" class="form-control">
-                        </div>
-                        <div class="col-md-4">
-                            <label>Additional Charges (₹)</label>
-                            <input type="number" step="0.01" min="0" name="add_{{ t.code }}" value="{{ t.cfg.additional_charges|default:'0' }}" class="form-control">
-                        </div>
-                        <div class="col-md-12">
-                            <label>Effective Date</label>
-                            <input type="date" name="eff_{{ t.code }}" value="{{ t.effective_date }}" class="form-control">
+                        <div class="mt-2 pt-2 border-top small text-muted d-flex justify-content-between" id="preview_{{ t.key }}">
+                            <span>Monthly: ₹—</span>
+                            <span>Annual (after discount): ₹—</span>
                         </div>
                     </div>
                 </div>
+                {% endfor %}
             </div>
-            {% endfor %}
         </div>
+        {% endfor %}
+
         {% if can_configure %}
         <div class="d-flex gap-2 mt-3">
-            <button name="save_room_fees" value="1" class="btn-theme"><i class="fa-solid fa-floppy-disk"></i> Save Room Fee Setup</button>
+            <button name="save_room_fees" value="1" class="btn-theme"><i class="fa-solid fa-floppy-disk"></i> Save All AC &amp; Non-AC Room Fees</button>
+            <a href="{% url 'hostel:fee_structure_list' %}" class="btn-ghost">Batch Fee Structures</a>
             <a href="{% url 'hostel:finance_dashboard' %}" class="btn-ghost">Finance Dashboard</a>
         </div>
         {% endif %}
@@ -84,23 +128,46 @@
     </div></div>
 
     <div class="col-lg-7"><div class="card-p">
-        <div class="card-head"><h2>Fee Configuration Audit History</h2></div>
+        <div class="card-head"><h2>Academic-Year-Wise Fee Audit History</h2></div>
         <div class="table-wrap"><table class="table-p">
-            <thead><tr><th>Scope</th><th>Room Type</th><th>Monthly / Student</th><th>Deposit</th><th>Adm Fee</th><th>Effective</th><th>By</th></tr></thead>
+            <thead><tr><th>AY</th><th>Scope</th><th>Category / Type</th><th>Rent</th><th>Mess</th><th>Deposit</th><th>Disc %</th><th>Effective</th><th>By</th></tr></thead>
             <tbody>
             {% for h in history %}
             <tr>
+                <td class="small">{{ h.academic_year }}</td>
                 <td>{{ h.hostel.code|default:"All" }}</td>
-                <td>{{ h.get_room_type_display }}</td>
+                <td><span class="badge {% if h.room_category == 'ac' %}bg-primary{% else %}bg-secondary{% endif %}">{{ h.get_room_category_display }}</span> {{ h.get_room_type_display }}</td>
                 <td><strong>₹{{ h.monthly_fee|intcomma }}</strong></td>
+                <td>₹{{ h.mess_fee|intcomma }}</td>
                 <td>₹{{ h.security_deposit|intcomma }}</td>
-                <td>₹{{ h.admission_fee|intcomma }}</td>
+                <td>{{ h.annual_discount_percent }}%</td>
                 <td class="small">{{ h.effective_date|date:"d M Y" }}</td>
                 <td class="small">{{ h.updated_by.username|default:"—" }}</td>
             </tr>
-            {% empty %}<tr><td colspan="7" class="empty">No fee configurations saved yet.</td></tr>{% endfor %}
+            {% empty %}
+            <tr><td colspan="9" class="empty">No fee configurations recorded yet. Click "Load Initial AC &amp; Non-AC Fee Chart" above to populate defaults.</td></tr>
+            {% endfor %}
             </tbody>
         </table></div>
     </div></div>
 </div>
+{% endblock %}
+{% block extra_js %}
+<script>
+function updateTierPreview(tier) {
+    const val = (prefix) => parseFloat(document.querySelector(`[name="${prefix}_${tier}"]`)?.value || 0) || 0;
+    const rent = val("fee"), mess = val("mess"), dep = val("dep"), adm = val("adm"), add = val("add"), disc = val("disc");
+    const box = document.getElementById("preview_" + tier);
+    if (!box) return;
+    const monthly = rent + mess;
+    const annualGross = (rent + mess) * 12;
+    const annualDisc = Math.round(annualGross * disc / 100);
+    const annualNet = annualGross - annualDisc + dep + adm + add;
+    box.innerHTML = `<span>Monthly Rent+Mess: <strong>₹${monthly.toLocaleString("en-IN")}</strong></span><span>Annual Payable (${disc}% off): <strong>₹${annualNet.toLocaleString("en-IN")}</strong></span>`;
+}
+document.querySelectorAll(".calc-trigger").forEach(el => {
+    el.addEventListener("input", () => updateTierPreview(el.dataset.tier));
+    updateTierPreview(el.dataset.tier);
+});
+</script>
 {% endblock %}

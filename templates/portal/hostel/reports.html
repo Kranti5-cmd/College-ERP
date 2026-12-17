@@ -5,6 +5,10 @@
 <div class="card-p">
     <div class="toolbar">
         <form method="get">
+            <select name="mode" class="form-select" onchange="this.form.submit()">
+                <option value="genuine" {% if not is_demo %}selected{% endif %}>Genuine ERP Records</option>
+                <option value="demo" {% if is_demo %}selected{% endif %}>Isolated DEMO Records</option>
+            </select>
             <select name="type" class="form-select" onchange="this.form.submit()">
                 {% for k, v in report_types %}<option value="{{ k }}" {% if k == rtype %}selected{% endif %}>{{ v }}</option>{% endfor %}
             </select>
@@ -19,6 +23,10 @@
             <select name="room_type" class="form-select">
                 <option value="">All Room Types</option>
                 {% for k, v in room_types %}<option value="{{ k }}" {% if k == room_type %}selected{% endif %}>{{ v }}</option>{% endfor %}
+            </select>
+            <select name="room_category" class="form-select">
+                <option value="">All AC / Non-AC</option>
+                {% for k, v in ac_categories %}<option value="{{ k }}" {% if k == room_category %}selected{% endif %}>{{ v }}</option>{% endfor %}
             </select>
             <input name="student" value="{{ student_q }}" class="form-control" placeholder="Roll no / Student…">
             <select name="payment_status" class="form-select">
@@ -35,8 +43,8 @@
             <button class="btn-ghost"><i class="fa-solid fa-filter"></i> Apply</button>
         </form>
         <div class="d-flex gap-2">
-            <a href="?type={{ rtype }}&hostel={{ hostel_id }}&block={{ block_id }}&room_type={{ room_type }}&student={{ student_q|urlencode }}&payment_status={{ payment_status|urlencode }}&month={{ month_val }}&year={{ year_val }}&from_date={{ from_date }}&to_date={{ to_date }}&export=xlsx" class="btn-theme btn-ok"><i class="fa-solid fa-file-excel"></i> Export Excel (.xlsx)</a>
-            <a href="?type={{ rtype }}&hostel={{ hostel_id }}&block={{ block_id }}&room_type={{ room_type }}&student={{ student_q|urlencode }}&payment_status={{ payment_status|urlencode }}&month={{ month_val }}&year={{ year_val }}&from_date={{ from_date }}&to_date={{ to_date }}&export=pdf" class="btn-theme"><i class="fa-solid fa-file-pdf"></i> Export PDF</a>
+            <a href="?mode={{ mode }}&type={{ rtype }}&hostel={{ hostel_id }}&block={{ block_id }}&room_type={{ room_type }}&room_category={{ room_category }}&student={{ student_q|urlencode }}&payment_status={{ payment_status|urlencode }}&month={{ month_val }}&year={{ year_val }}&from_date={{ from_date }}&to_date={{ to_date }}&export=xlsx" class="btn-theme btn-ok"><i class="fa-solid fa-file-excel"></i> Export Excel (.xlsx)</a>
+            <a href="?mode={{ mode }}&type={{ rtype }}&hostel={{ hostel_id }}&block={{ block_id }}&room_type={{ room_type }}&room_category={{ room_category }}&student={{ student_q|urlencode }}&payment_status={{ payment_status|urlencode }}&month={{ month_val }}&year={{ year_val }}&from_date={{ from_date }}&to_date={{ to_date }}&export=pdf" class="btn-theme"><i class="fa-solid fa-file-pdf"></i> Export PDF</a>
         </div>
     </div>
 

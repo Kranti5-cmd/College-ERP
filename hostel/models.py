@@ -39,6 +39,7 @@ class Hostel(TimeStamped):
     late_return_grace_minutes = models.PositiveSmallIntegerField(default=15)
     description = models.TextField(blank=True)
     is_active = models.BooleanField(default=True, db_index=True)
+    is_demo = models.BooleanField(default=False, db_index=True)
 
     class Meta:
         ordering = ["name"]
@@ -101,11 +102,16 @@ class HostelFloor(TimeStamped):
 
 
 class HostelRoom(TimeStamped):
+    class AcCategory(models.TextChoices):
+        NON_AC = "non_ac", "Non-AC"
+        AC = "ac", "AC"
+
     class RoomCategory(models.TextChoices):
-        STANDARD = "standard", "Standard"
+        NON_AC = "non_ac", "Non-AC"
+        AC = "ac", "AC"
+        STANDARD = "standard", "Standard (Non-AC)"
         DELUXE = "deluxe", "Deluxe"
-        AC = "ac", "AC Room"
-        SUITE = "suite", "Suite"
+        SUITE = "suite", "Suite (AC)"
 
     class RoomType(models.TextChoices):
         SINGLE = "single", "Single Sharing"
@@ -152,6 +158,14 @@ class HostelRoom(TimeStamped):
         if not self.room_code and self.hostel_id and self.block_id:
             self.room_code = f"{self.hostel.code}-{self.block.code}-{self.room_number}".upper()
         super().save(*args, **kwargs)
+
+    @property
+    def ac_category(self):
+        return self.AcCategory.AC if self.category in ("ac", "suite") else self.AcCategory.NON_AC
+
+    @property
+    def ac_label(self):
+        return "AC" if self.ac_category == self.AcCategory.AC else "Non-AC"
 
     @property
     def occupied_beds_count(self):
@@ -281,6 +295,10 @@ class HostelAllocation(TimeStamped):
         TRANSFERRED = "transferred", "Transferred"
         CANCELLED = "cancelled", "Cancelled"
 
+    class PaymentPlan(models.TextChoices):
+        MONTHLY = "monthly", "Monthly Plan"
+        ANNUAL = "annual", "Annual Advance Plan"
+
     admission_no = models.CharField(max_length=25, unique=True, blank=True)
     student = models.ForeignKey(Student, on_delete=models.PROTECT, related_name="hostel_allocations")
     application = models.ForeignKey(HostelApplication, null=True, blank=True, on_delete=models.SET_NULL, related_name="allocations")
@@ -302,11 +320,15 @@ class HostelAllocation(TimeStamped):
     monthly_rent = models.DecimalField(max_digits=10, decimal_places=2, default=Decimal("0"))
     monthly_fee = models.DecimalField(
         max_digits=10, decimal_places=2, default=Decimal("0"),
-        help_text="Locked-in per-student monthly hostel fee saved at admission.",
+        help_text="Locked-in per-student monthly hostel room rent saved at admission.",
     )
+    locked_mess_fee = models.DecimalField(max_digits=10, decimal_places=2, default=Decimal("0"))
     locked_security_deposit = models.DecimalField(max_digits=10, decimal_places=2, default=Decimal("0"))
     locked_admission_fee = models.DecimalField(max_digits=10, decimal_places=2, default=Decimal("0"))
     locked_additional_charges = models.DecimalField(max_digits=10, decimal_places=2, default=Decimal("0"))
+    payment_plan = models.CharField(max_length=10, choices=PaymentPlan.choices, default=PaymentPlan.MONTHLY, db_index=True)
+    annual_discount_percent = models.DecimalField(max_digits=5, decimal_places=2, default=Decimal("10.00"))
+    is_demo = models.BooleanField(default=False, db_index=True)
     allocated_by = models.ForeignKey(User, null=True, blank=True, on_delete=models.SET_NULL, related_name="hostel_allocations_done")
     previous_allocation = models.ForeignKey("self", null=True, blank=True, on_delete=models.SET_NULL, related_name="next_allocations")
     notes = models.TextField(blank=True)
@@ -851,7 +873,7 @@ class HostelMaintenance(TimeStamped):
 
 # --------------------------------------------------------------------------- 9. Hostel Fees & Finance
 class HostelRoomFeeConfig(TimeStamped):
-    """Per-student monthly fee configuration by room sharing type (Single, 2, 3, 4 Sharing)."""
+    """Per-student monthly fee configuration by AC/Non-AC & room sharing type (Single, 2, 3, 4 Sharing)."""
     class SharingType(models.TextChoices):
         SINGLE = "single", "Single Sharing"
         DOUBLE = "double", "2 Sharing"
@@ -862,32 +884,48 @@ class HostelRoomFeeConfig(TimeStamped):
         Hostel, null=True, blank=True, on_delete=models.CASCADE, related_name="room_fee_configs",
         help_text="Leave blank for institution-wide default; hostel-specific overrides default.",
     )
+    academic_year = models.CharField(max_length=9, blank=True, default="", db_index=True)
+    room_category = models.CharField(
+        max_length=10, choices=HostelRoom.AcCategory.choices, default=HostelRoom.AcCategory.NON_AC, db_index=True
+    )
     room_type = models.CharField(max_length=15, choices=SharingType.choices, db_index=True)
-    monthly_fee = models.DecimalField("Monthly Fee per Student (₹)", max_digits=10, decimal_places=2)
+    monthly_fee = models.DecimalField("Monthly Room Rent per Student (₹)", max_digits=10, decimal_places=2)
+    mess_fee = models.DecimalField("Monthly Mess Fee per Student (₹)", max_digits=10, decimal_places=2, default=Decimal("0"))
     room_capacity = models.PositiveSmallIntegerField(default=1, validators=[MinValueValidator(1), MaxValueValidator(30)])
-    security_deposit = models.DecimalField("Security Deposit (₹)", max_digits=10, decimal_places=2, default=Decimal("0"))
+    security_deposit = models.DecimalField("Refundable Security Deposit (₹)", max_digits=10, decimal_places=2, default=Decimal("0"))
     admission_fee = models.DecimalField("Admission Fee (₹)", max_digits=10, decimal_places=2, default=Decimal("0"))
     additional_charges = models.DecimalField("Additional Charges (₹)", max_digits=10, decimal_places=2, default=Decimal("0"))
+    annual_discount_percent = models.DecimalField(
+        "Annual Advance Discount (%)", max_digits=5, decimal_places=2, default=Decimal("10.00"),
+        validators=[MinValueValidator(0), MaxValueValidator(100)],
+    )
     effective_date = models.DateField(default=timezone.localdate, db_index=True)
     is_active = models.BooleanField(default=True, db_index=True)
     updated_by = models.ForeignKey(User, null=True, blank=True, on_delete=models.SET_NULL, related_name="updated_room_fee_configs")
 
     class Meta:
-        ordering = ["-effective_date", "-updated_at", "room_type"]
+        ordering = ["-effective_date", "-updated_at", "room_category", "room_type"]
 
     def __str__(self):
         scope = self.hostel.code if self.hostel_id else "All Hostels"
-        return f"{scope} · {self.get_room_type_display()}: ₹{self.monthly_fee}/mo (eff. {self.effective_date})"
+        return (
+            f"{scope} · {self.get_room_category_display()} · {self.get_room_type_display()}: "
+            f"Rent ₹{self.monthly_fee}/mo + Mess ₹{self.mess_fee}/mo (eff. {self.effective_date})"
+        )
 
 
 class HostelFeeStructure(TimeStamped):
     class BillingCycle(models.TextChoices):
-        SEMESTER = "semester", "Per Semester"
-        ANNUAL = "annual", "Annual"
+        SEMESTER = "semester", "Semester"
+        TERM = "term", "Term"
+        ANNUAL = "annual", "Yearly"
         MONTHLY = "monthly", "Monthly"
 
     name = models.CharField(max_length=120)
     hostel = models.ForeignKey(Hostel, null=True, blank=True, on_delete=models.CASCADE, related_name="fee_structures")
+    room_category = models.CharField(
+        max_length=10, choices=HostelRoom.AcCategory.choices, default=HostelRoom.AcCategory.NON_AC, db_index=True
+    )
     room_type = models.CharField(max_length=15, choices=HostelRoom.RoomType.choices, default=HostelRoom.RoomType.DOUBLE)
     academic_year = models.CharField(max_length=9)
     billing_cycle = models.CharField(max_length=15, choices=BillingCycle.choices, default=BillingCycle.SEMESTER)
@@ -898,10 +936,14 @@ class HostelFeeStructure(TimeStamped):
     electricity_charges = models.DecimalField(max_digits=10, decimal_places=2, default=Decimal("0"))
     maintenance_charges = models.DecimalField(max_digits=10, decimal_places=2, default=Decimal("0"))
     other_charges = models.DecimalField(max_digits=10, decimal_places=2, default=Decimal("0"))
+    annual_discount_percent = models.DecimalField(
+        "Annual Advance Discount (%)", max_digits=5, decimal_places=2, default=Decimal("10.00"),
+        validators=[MinValueValidator(0), MaxValueValidator(100)],
+    )
     is_active = models.BooleanField(default=True)
 
     class Meta:
-        ordering = ["-academic_year", "name"]
+        ordering = ["-academic_year", "room_category", "name"]
 
     @property
     def total(self):
@@ -910,8 +952,13 @@ class HostelFeeStructure(TimeStamped):
             + self.electricity_charges + self.maintenance_charges + self.other_charges
         )
 
+    @property
+    def sharing_label(self):
+        return dict(HostelRoomFeeConfig.SharingType.choices).get(self.room_type, self.get_room_type_display())
+
     def __str__(self):
-        return f"{self.name} ({self.get_room_type_display()} · {self.academic_year})"
+        scope = self.hostel.code if self.hostel_id else "All Hostels"
+        return f"{self.name} ({scope} · {self.get_room_category_display()} · {self.sharing_label} · {self.academic_year} · {self.get_billing_cycle_display()} · ₹{self.total})"
 
 
 class HostelFee(TimeStamped):
@@ -948,11 +995,17 @@ class HostelFee(TimeStamped):
     other_charges = models.DecimalField(max_digits=10, decimal_places=2, default=Decimal("0"))
     fine_amount = models.DecimalField(max_digits=10, decimal_places=2, default=Decimal("0"))
     concession = models.DecimalField(max_digits=10, decimal_places=2, default=Decimal("0"))
+    payment_plan = models.CharField(
+        max_length=10, choices=HostelAllocation.PaymentPlan.choices, default=HostelAllocation.PaymentPlan.MONTHLY, db_index=True
+    )
+    annual_discount_amount = models.DecimalField(max_digits=10, decimal_places=2, default=Decimal("0"))
+    scholarship_discount_amount = models.DecimalField(max_digits=10, decimal_places=2, default=Decimal("0"))
     due_date = models.DateField()
     notes = models.CharField(max_length=255, blank=True)
     adjustment_notes = models.CharField(max_length=255, blank=True)
     last_reminder_sent_on = models.DateField(null=True, blank=True)
     last_reminder_stage = models.CharField(max_length=20, blank=True)
+    is_demo = models.BooleanField(default=False, db_index=True)
     created_by = models.ForeignKey(User, null=True, blank=True, on_delete=models.SET_NULL)
 
     class Meta:
@@ -980,8 +1033,12 @@ class HostelFee(TimeStamped):
         )
 
     @property
+    def total_discount(self):
+        return self.concession + self.annual_discount_amount + self.scholarship_discount_amount
+
+    @property
     def net(self):
-        return max(self.gross - self.concession, Decimal("0"))
+        return max(self.gross - self.total_discount, Decimal("0"))
 
     @property
     def paid(self):
@@ -1008,7 +1065,7 @@ class HostelFee(TimeStamped):
         if self.invoice_id:
             inv = self.invoice
             inv.other_fee = self.gross
-            inv.concession = self.concession
+            inv.concession = self.total_discount
             inv.due_date = self.due_date
             inv.save(update_fields=["other_fee", "concession", "due_date", "updated_at"])
             return inv
@@ -1018,7 +1075,7 @@ class HostelFee(TimeStamped):
             tuition_fee=Decimal("0"),
             exam_fee=Decimal("0"),
             other_fee=self.gross,
-            concession=self.concession,
+            concession=self.total_discount,
             due_date=self.due_date,
         )
         self.invoice = inv
@@ -1105,6 +1162,45 @@ class HostelFeeReminderSetting(TimeStamped):
 
     def __str__(self):
         return f"Reminders (before={self.days_before_due}d, on_due={self.send_on_due_date}, after={self.days_after_due}d)"
+
+
+class HostelDiscountRequest(TimeStamped):
+    class DiscountType(models.TextChoices):
+        SCHOLARSHIP = "scholarship", "Scholarship"
+        MERIT = "merit", "Merit Discount"
+        SIBLING = "sibling", "Sibling Concession"
+        FINANCIAL_AID = "financial_aid", "Financial Aid"
+        SPECIAL = "special", "Special Admin Discount"
+
+    class CalcMode(models.TextChoices):
+        PERCENT = "percent", "Percentage (%)"
+        FLAT = "flat", "Flat Amount (₹)"
+
+    class Status(models.TextChoices):
+        PENDING = "pending", "Pending Admin Approval"
+        APPROVED = "approved", "Approved"
+        REJECTED = "rejected", "Rejected"
+
+    student = models.ForeignKey(Student, on_delete=models.CASCADE, related_name="hostel_discount_requests")
+    hostel_fee = models.ForeignKey(HostelFee, null=True, blank=True, on_delete=models.CASCADE, related_name="discount_requests")
+    allocation = models.ForeignKey(HostelAllocation, null=True, blank=True, on_delete=models.SET_NULL, related_name="discount_requests")
+    discount_type = models.CharField(max_length=20, choices=DiscountType.choices, default=DiscountType.SCHOLARSHIP)
+    calc_mode = models.CharField(max_length=10, choices=CalcMode.choices, default=CalcMode.PERCENT)
+    value = models.DecimalField(max_digits=10, decimal_places=2, validators=[MinValueValidator(Decimal("0.01"))])
+    approved_amount = models.DecimalField(max_digits=10, decimal_places=2, default=Decimal("0"))
+    reason = models.TextField()
+    status = models.CharField(max_length=12, choices=Status.choices, default=Status.PENDING, db_index=True)
+    requested_by = models.ForeignKey(User, null=True, blank=True, on_delete=models.SET_NULL, related_name="requested_hostel_discounts")
+    approved_by = models.ForeignKey(User, null=True, blank=True, on_delete=models.SET_NULL, related_name="approved_hostel_discounts")
+    approved_at = models.DateTimeField(null=True, blank=True)
+    remarks = models.CharField(max_length=255, blank=True)
+    is_demo = models.BooleanField(default=False, db_index=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return f"{self.student.roll_no} {self.get_discount_type_display()} ({self.status})"
 
 
 # --------------------------------------------------------------------------- 10. Rules, Discipline & Notices

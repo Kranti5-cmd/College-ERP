@@ -150,6 +150,7 @@ def application_detail(request, pk):
                     allocation_type="new",
                     check_in_now=bool(request.POST.get("check_in_now")),
                     joining_date=join_dt,
+                    payment_plan=request.POST.get("payment_plan", "monthly"),
                     generate_first_invoice=bool(request.POST.get("generate_first_invoice", "1")),
                     request=request,
                 )
@@ -171,7 +172,9 @@ def application_detail(request, pk):
 @module_required("hostel", FULL, "view", "warden")
 def allocation_list(request):
     scoped = hostels_for_user(request.user)
-    qs = m.HostelAllocation.objects.filter(hostel__in=scoped).select_related("student__user", "hostel", "room", "bed")
+    mode = request.GET.get("mode", "genuine")
+    is_demo = mode == "demo"
+    qs = m.HostelAllocation.objects.filter(hostel__in=scoped, is_demo=is_demo).select_related("student__user", "hostel", "room", "bed")
     q = request.GET.get("q", "").strip()
     hostel_id = request.GET.get("hostel", "")
     status = request.GET.get("status", "")
@@ -190,6 +193,9 @@ def allocation_list(request):
         "q": q,
         "hostel_id": hostel_id,
         "status": status,
+        "mode": mode,
+        "demo_count": m.HostelAllocation.objects.filter(hostel__in=scoped, is_demo=True).count(),
+        "genuine_count": m.HostelAllocation.objects.filter(hostel__in=scoped, is_demo=False).count(),
         "hostels": scoped,
         "statuses": m.HostelAllocation.Status.choices,
         "change_requests": change_requests,
@@ -213,6 +219,7 @@ def allocate_direct(request):
                 allocation_type=d["allocation_type"],
                 check_in_now=d["check_in_now"],
                 joining_date=d["joining_date"],
+                payment_plan=d["payment_plan"],
                 generate_first_invoice=d["generate_first_invoice"],
                 notes=d["notes"],
                 request=request,
@@ -222,10 +229,18 @@ def allocate_direct(request):
             return redirect("hostel:allocation_list")
         except ValidationError as exc:
             form.add_error(None, "; ".join(exc.messages))
+    empty_alert = ""
+    if not form.fields["bed"].queryset.exists():
+        from django.urls import reverse
+        empty_alert = (
+            f'No available beds exist yet. First add a Block, Floor, Room, and Beds under '
+            f'<a href="{reverse("hostel:hostel_list")}"><strong>Hostels &amp; Rooms</strong></a>.'
+        )
     return render(request, "portal/hostel/form.html", {
         "title": "Allocate Room & Bed",
         "back_url": "hostel:allocation_list",
         "form": form,
+        "empty_alert": empty_alert,
     })
 
 

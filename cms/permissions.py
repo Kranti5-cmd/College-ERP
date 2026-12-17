@@ -177,6 +177,8 @@ MENU = [
     ("Hostel Management", "Complaints & Maint.", "fa-screwdriver-wrench", "hostel:complaint_list", "hostel_complaint", (FULL, "view", "warden", "mess", "staff")),
     ("Hostel Management", "Hostel Staff & Duty", "fa-users-gear", "hostel:staff_list", "hostel", (FULL, "view", "warden")),
     ("Hostel Management", "Hostel Room Fee Setup", "fa-sliders", "hostel:room_fee_setup", "hostel_fees", (FULL, "view")),
+    ("Hostel Management", "Fee Structures", "fa-sitemap", "hostel:fee_structure_list", "hostel_fees", (FULL, "view")),
+    ("Hostel Management", "Discounts & Scholarships", "fa-tags", "hostel:discount_list", "hostel_fees", (FULL, "view")),
     ("Hostel Management", "Hostel Finance & Revenue", "fa-chart-line", "hostel:finance_dashboard", "hostel_fees", (FULL, "view")),
     ("Hostel Management", "Hostel Fees", "fa-indian-rupee-sign", "hostel:fee_list", "hostel_fees", (FULL, "view")),
     ("Hostel Management", "Rules & Regulations", "fa-scale-balanced", "hostel:rule_list", "hostel", (FULL, "view", "warden", "ops")),

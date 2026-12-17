@@ -1,5 +1,6 @@
 """
-Transactional services, billing engine, proration, reminders, and scoped queries for Hostel Management.
+Transactional services, billing engine, AC/Non-AC fee calculation, discounts,
+proration, reminders, and scoped queries for Hostel Management.
 """
 import calendar
 from datetime import date, timedelta
@@ -17,11 +18,23 @@ from accounts.utils import audit, notify
 from . import models as m
 
 
+INITIAL_FEE_CHART = [
+    # (room_category, room_type, capacity, monthly_room_rent, monthly_mess_fee, security_deposit, admission_fee)
+    ("non_ac", "single", 1, Decimal("7500.00"), Decimal("3500.00"), Decimal("10000.00"), Decimal("1000.00")),
+    ("non_ac", "double", 2, Decimal("5500.00"), Decimal("3500.00"), Decimal("8000.00"), Decimal("1000.00")),
+    ("non_ac", "triple", 3, Decimal("4200.00"), Decimal("3500.00"), Decimal("6000.00"), Decimal("1000.00")),
+    ("non_ac", "four", 4, Decimal("3400.00"), Decimal("3500.00"), Decimal("5000.00"), Decimal("1000.00")),
+    ("ac", "single", 1, Decimal("11000.00"), Decimal("3500.00"), Decimal("15000.00"), Decimal("1000.00")),
+    ("ac", "double", 2, Decimal("8500.00"), Decimal("3500.00"), Decimal("12000.00"), Decimal("1000.00")),
+    ("ac", "triple", 3, Decimal("6800.00"), Decimal("3500.00"), Decimal("10000.00"), Decimal("1000.00")),
+    ("ac", "four", 4, Decimal("5500.00"), Decimal("3500.00"), Decimal("8000.00"), Decimal("1000.00")),
+]
+
+
 def add_months_clamped(anchor_date, months=1, anchor_day=None):
     """
     Add `months` calendar months to `anchor_date`, preserving `anchor_day` where valid
-    and clamping to the last day of the target month (e.g. Jan 31 + 1 mo -> Feb 28/29,
-    then +1 mo with anchor_day=31 -> Mar 31).
+    and clamping to the last day of the target month.
     """
     target_day = anchor_day or anchor_date.day
     total_months = (anchor_date.year * 12 + (anchor_date.month - 1)) + months
@@ -36,26 +49,146 @@ def academic_year_for(dt):
     return f"{start}-{start + 1}"
 
 
-def get_active_room_fee_config(hostel, room_type, on_date=None):
+def get_active_room_fee_config(hostel, room_type, room_category="non_ac", on_date=None):
     """Return hostel-specific active HostelRoomFeeConfig if present, else institution default."""
     dt = on_date or timezone.localdate()
+    qs = m.HostelRoomFeeConfig.objects.filter(
+        is_active=True, room_type=room_type, effective_date__lte=dt
+    ).order_by("-effective_date", "-id")
     if hostel is not None:
-        specific = (
-            m.HostelRoomFeeConfig.objects.filter(
-                is_active=True, hostel=hostel, room_type=room_type, effective_date__lte=dt
+        hit = qs.filter(hostel=hostel, room_category=room_category).first()
+        if hit:
+            return hit
+    hit = qs.filter(hostel__isnull=True, room_category=room_category).first()
+    if hit:
+        return hit
+    # Fallback ignoring category if admin only configured one tier
+    if hostel is not None:
+        hit = qs.filter(hostel=hostel).first()
+        if hit:
+            return hit
+    return qs.filter(hostel__isnull=True).first()
+
+
+def compute_plan_amounts(
+    *,
+    monthly_room_rent,
+    monthly_mess_fee=Decimal("0"),
+    security_deposit=Decimal("0"),
+    admission_fee=Decimal("0"),
+    additional_charges=Decimal("0"),
+    payment_plan="monthly",
+    annual_discount_percent=Decimal("10.00"),
+    scholarship_discount=Decimal("0"),
+):
+    """Calculate monthly, annual, discount, and final payable amounts cleanly using Decimal."""
+    monthly_room_rent = Decimal(monthly_room_rent or 0)
+    monthly_mess_fee = Decimal(monthly_mess_fee or 0)
+    security_deposit = Decimal(security_deposit or 0)
+    admission_fee = Decimal(admission_fee or 0)
+    additional_charges = Decimal(additional_charges or 0)
+    annual_discount_percent = Decimal(annual_discount_percent or 0)
+    scholarship_discount = Decimal(scholarship_discount or 0)
+
+    monthly_recurring = monthly_room_rent + monthly_mess_fee
+    if payment_plan == m.HostelAllocation.PaymentPlan.ANNUAL:
+        room_rent_charge = (monthly_room_rent * 12).quantize(Decimal("0.01"))
+        mess_charge = (monthly_mess_fee * 12).quantize(Decimal("0.01"))
+        annual_discount = ((room_rent_charge + mess_charge) * annual_discount_percent / Decimal("100")).quantize(
+            Decimal("0.01")
+        )
+    else:
+        room_rent_charge = monthly_room_rent.quantize(Decimal("0.01"))
+        mess_charge = monthly_mess_fee.quantize(Decimal("0.01"))
+        annual_discount = Decimal("0.00")
+
+    gross = room_rent_charge + mess_charge + security_deposit + admission_fee + additional_charges
+    final_payable = max(gross - annual_discount - scholarship_discount, Decimal("0.00"))
+    return {
+        "monthly_recurring": monthly_recurring,
+        "room_rent_charge": room_rent_charge,
+        "mess_charge": mess_charge,
+        "annual_discount": annual_discount,
+        "scholarship_discount": scholarship_discount,
+        "gross": gross,
+        "final_payable": final_payable,
+    }
+
+
+def seed_initial_fee_chart(academic_year=None, user=None):
+    """Populate initial configurable AC and Non-AC fee configs & structures if not already present."""
+    today = timezone.localdate()
+    ay = academic_year or academic_year_for(today)
+    created_cfgs = 0
+    created_structs = 0
+    cat_labels = dict(m.HostelRoom.AcCategory.choices)
+    type_labels = dict(m.HostelRoomFeeConfig.SharingType.choices)
+
+    for cat, rtype, cap, rent, mess, dep, adm in INITIAL_FEE_CHART:
+        if not m.HostelRoomFeeConfig.objects.filter(
+            hostel__isnull=True, room_category=cat, room_type=rtype, is_active=True
+        ).exists():
+            m.HostelRoomFeeConfig.objects.create(
+                hostel=None,
+                academic_year=ay,
+                room_category=cat,
+                room_type=rtype,
+                monthly_fee=rent,
+                mess_fee=mess,
+                room_capacity=cap,
+                security_deposit=dep,
+                admission_fee=adm,
+                additional_charges=Decimal("0"),
+                annual_discount_percent=Decimal("10.00"),
+                effective_date=today,
+                is_active=True,
+                updated_by=user,
             )
-            .order_by("-effective_date", "-id")
-            .first()
-        )
-        if specific:
-            return specific
-    return (
-        m.HostelRoomFeeConfig.objects.filter(
-            is_active=True, hostel__isnull=True, room_type=room_type, effective_date__lte=dt
-        )
-        .order_by("-effective_date", "-id")
-        .first()
-    )
+            created_cfgs += 1
+
+        # Monthly plan fee structure
+        monthly_name = f"{cat_labels[cat]} {type_labels[rtype]} - Monthly"
+        if not m.HostelFeeStructure.objects.filter(
+            hostel__isnull=True, room_category=cat, room_type=rtype, academic_year=ay, billing_cycle="monthly"
+        ).exists():
+            m.HostelFeeStructure.objects.create(
+                name=monthly_name,
+                hostel=None,
+                room_category=cat,
+                room_type=rtype,
+                academic_year=ay,
+                billing_cycle="monthly",
+                admission_fee=adm,
+                room_rent=rent,
+                mess_fee=mess,
+                security_deposit=dep,
+                annual_discount_percent=Decimal("10.00"),
+                is_active=True,
+            )
+            created_structs += 1
+
+        # Annual plan fee structure
+        annual_name = f"{cat_labels[cat]} {type_labels[rtype]} - Yearly Plan"
+        if not m.HostelFeeStructure.objects.filter(
+            hostel__isnull=True, room_category=cat, room_type=rtype, academic_year=ay, billing_cycle="annual"
+        ).exists():
+            m.HostelFeeStructure.objects.create(
+                name=annual_name,
+                hostel=None,
+                room_category=cat,
+                room_type=rtype,
+                academic_year=ay,
+                billing_cycle="annual",
+                admission_fee=adm,
+                room_rent=rent * 12,
+                mess_fee=mess * 12,
+                security_deposit=dep,
+                annual_discount_percent=Decimal("10.00"),
+                is_active=True,
+            )
+            created_structs += 1
+
+    return created_cfgs, created_structs
 
 
 def hostels_for_user(user):
@@ -96,9 +229,9 @@ def active_allocation_for(student):
 
 def hostel_recipients_for_notice(hostel=None):
     """Resident students + linked parents for a hostel (or all hostels)."""
-    allocs = m.HostelAllocation.objects.filter(status__in=["allocated", "checked_in"]).select_related(
-        "student__user", "student__parent"
-    )
+    allocs = m.HostelAllocation.objects.filter(
+        status__in=["allocated", "checked_in"], is_demo=False
+    ).select_related("student__user", "student__parent")
     if hostel:
         allocs = allocs.filter(hostel=hostel)
     users = []
@@ -154,15 +287,20 @@ def create_hostel_fee_with_invoice(
     other_charges=Decimal("0"),
     fine_amount=Decimal("0"),
     concession=Decimal("0"),
+    payment_plan="monthly",
+    annual_discount_amount=Decimal("0"),
+    scholarship_discount_amount=Decimal("0"),
     due_date=None,
     fee_structure=None,
     billing_month=None,
     period_start=None,
     period_end=None,
     is_prorated=False,
+    is_demo=False,
     notes="",
     created_by=None,
     request=None,
+    send_notification=True,
 ):
     with transaction.atomic():
         hf = m.HostelFee.objects.create(
@@ -185,54 +323,80 @@ def create_hostel_fee_with_invoice(
             other_charges=other_charges,
             fine_amount=fine_amount,
             concession=concession,
+            payment_plan=payment_plan,
+            annual_discount_amount=annual_discount_amount,
+            scholarship_discount_amount=scholarship_discount_amount,
             due_date=due_date or (timezone.localdate() + timedelta(days=15)),
+            is_demo=is_demo,
             notes=notes,
             created_by=created_by,
         )
         inv = hf.ensure_invoice()
-        audit(request, "hostel.fee_create", hf, f"₹{hf.net} ({inv.invoice_no})", user=created_by)
-        notify(
-            [student.user, student.parent],
-            "New Hostel Fee Invoice",
-            f"{hf.fee_no} ({billing_label}): ₹{hf.net} due on {hf.due_date:%d %b %Y}.",
-            reverse("hostel:my_fees"),
-            "warning",
-            email=True,
-        )
+        if not is_demo:
+            audit(request, "hostel.fee_create", hf, f"₹{hf.net} ({inv.invoice_no})", user=created_by)
+            if send_notification:
+                notify(
+                    [student.user, student.parent],
+                    "New Hostel Fee Invoice",
+                    f"{hf.fee_no} ({billing_label}): ₹{hf.net} due on {hf.due_date:%d %b %Y}.",
+                    reverse("hostel:my_fees"),
+                    "warning",
+                    email=True,
+                )
         return hf
 
 
-def _create_monthly_invoice_for_cycle(alloc, period_start, due_date, include_admission_charges=False, created_by=None, request=None):
-    """Create one monthly HostelFee for `alloc` if not already billed for `period_start.replace(day=1)`."""
+def _create_initial_plan_invoice(alloc, period_start, due_date, include_admission_charges=True, created_by=None, request=None):
+    """Create initial invoice (Monthly or Annual Advance Plan with configurable discount)."""
     b_month = period_start.replace(day=1)
-    if m.HostelFee.objects.filter(
+    if alloc.payment_plan == m.HostelAllocation.PaymentPlan.MONTHLY and m.HostelFee.objects.filter(
         student=alloc.student, billing_month=b_month, fee_category=m.HostelFee.FeeCategory.MONTHLY
     ).exists():
         return None
-    period_end = add_months_clamped(period_start, 1, alloc.billing_day) - timedelta(days=1)
-    adm_fee = alloc.locked_admission_fee if include_admission_charges else Decimal("0")
-    sec_dep = alloc.locked_security_deposit if include_admission_charges else Decimal("0")
-    other = alloc.locked_additional_charges
-    total_expected = alloc.monthly_fee + adm_fee + sec_dep + other
-    if total_expected <= 0:
+
+    calc = compute_plan_amounts(
+        monthly_room_rent=alloc.monthly_fee,
+        monthly_mess_fee=alloc.locked_mess_fee,
+        security_deposit=alloc.locked_security_deposit if include_admission_charges else Decimal("0"),
+        admission_fee=alloc.locked_admission_fee if include_admission_charges else Decimal("0"),
+        additional_charges=alloc.locked_additional_charges,
+        payment_plan=alloc.payment_plan,
+        annual_discount_percent=alloc.annual_discount_percent,
+    )
+    if calc["gross"] <= 0:
         return None
+
+    if alloc.payment_plan == m.HostelAllocation.PaymentPlan.ANNUAL:
+        period_end = add_months_clamped(period_start, 12, alloc.billing_day) - timedelta(days=1)
+        label = f"{alloc.academic_year} Annual Advance ({alloc.room.ac_label} {alloc.room.get_room_type_display()})"
+        cat = m.HostelFee.FeeCategory.COMPOSITE
+    else:
+        period_end = add_months_clamped(period_start, 1, alloc.billing_day) - timedelta(days=1)
+        label = f"{period_start:%b %Y} Monthly Hostel Fee"
+        cat = m.HostelFee.FeeCategory.MONTHLY
+
     return create_hostel_fee_with_invoice(
         student=alloc.student,
         allocation=alloc,
         academic_year=alloc.academic_year or academic_year_for(period_start),
-        billing_label=f"{period_start:%b %Y} Monthly Hostel Fee",
-        fee_category=m.HostelFee.FeeCategory.MONTHLY,
-        admission_fee=adm_fee,
-        room_rent=alloc.monthly_fee,
-        security_deposit=sec_dep,
-        other_charges=other,
+        billing_label=label,
+        fee_category=cat,
+        admission_fee=alloc.locked_admission_fee if include_admission_charges else Decimal("0"),
+        room_rent=calc["room_rent_charge"],
+        mess_fee=calc["mess_charge"],
+        security_deposit=alloc.locked_security_deposit if include_admission_charges else Decimal("0"),
+        other_charges=alloc.locked_additional_charges,
+        payment_plan=alloc.payment_plan,
+        annual_discount_amount=calc["annual_discount"],
         due_date=due_date,
         billing_month=b_month,
         period_start=period_start,
         period_end=period_end,
-        notes=f"Auto-billed for {alloc.room.get_room_type_display()} ({alloc.room.room_code})",
+        is_demo=alloc.is_demo,
+        notes=f"Auto-billed ({alloc.get_payment_plan_display()}) for {alloc.room.ac_label} {alloc.room.get_room_type_display()}",
         created_by=created_by,
         request=request,
+        send_notification=not alloc.is_demo,
     )
 
 
@@ -247,15 +411,17 @@ def allocate_bed(
     allocation_type="new",
     check_in_now=False,
     joining_date=None,
+    payment_plan="monthly",
     generate_first_invoice=None,
     notes="",
     request=None,
     replace_existing=False,
+    is_demo=False,
 ):
     """
     Atomically allocate a bed to a student, locking the bed row, applying the configured
-    per-student monthly fee for the room sharing type, saving joining/billing dates,
-    and generating the initial invoice when configured.
+    per-student room rent + mess fee + security deposit for AC/Non-AC sharing type,
+    saving joining/billing dates & payment plan, and generating the initial invoice.
     """
     bed = m.HostelBed.objects.select_for_update().select_related("room", "room__hostel").get(pk=bed_id)
     room = m.HostelRoom.objects.select_for_update().get(pk=bed.room_id)
@@ -269,18 +435,22 @@ def allocate_bed(
         raise ValidationError(f"Room {room.room_code} is already at full capacity ({room.capacity}).")
 
     join_dt = joining_date or timezone.localdate()
-    cfg = get_active_room_fee_config(hostel, room.room_type, on_date=join_dt)
+    cfg = get_active_room_fee_config(hostel, room.room_type, room.ac_category, on_date=join_dt)
 
     if cfg:
         locked_monthly = cfg.monthly_fee
+        locked_mess = cfg.mess_fee
         locked_deposit = cfg.security_deposit
         locked_admission = cfg.admission_fee
         locked_additional = cfg.additional_charges
+        disc_pct = cfg.annual_discount_percent
     else:
         locked_monthly = room.monthly_rent
+        locked_mess = Decimal("0")
         locked_deposit = Decimal("0")
         locked_admission = Decimal("0")
         locked_additional = Decimal("0")
+        disc_pct = Decimal("10.00")
 
     existing = m.HostelAllocation.objects.select_for_update().filter(
         student=student, status__in=["allocated", "checked_in"]
@@ -303,7 +473,8 @@ def allocate_bed(
         existing.save(update_fields=["status", "effective_exit_date", "check_out_at", "updated_at"])
 
     first_bill_dt = join_dt
-    next_due = add_months_clamped(first_bill_dt, 1, first_bill_dt.day)
+    cycle_months = 12 if payment_plan == m.HostelAllocation.PaymentPlan.ANNUAL else 1
+    next_due = add_months_clamped(first_bill_dt, cycle_months, first_bill_dt.day)
 
     alloc = m.HostelAllocation(
         student=student,
@@ -322,9 +493,13 @@ def allocate_bed(
         check_in_at=timezone.now() if check_in_now else None,
         monthly_rent=locked_monthly,
         monthly_fee=locked_monthly,
+        locked_mess_fee=locked_mess,
         locked_security_deposit=locked_deposit if allocation_type == "new" else Decimal("0"),
         locked_admission_fee=locked_admission if allocation_type == "new" else Decimal("0"),
         locked_additional_charges=locked_additional,
+        payment_plan=payment_plan,
+        annual_discount_percent=disc_pct,
+        is_demo=is_demo or hostel.is_demo,
         allocated_by=user,
         previous_allocation=prev_alloc,
         notes=notes,
@@ -344,7 +519,6 @@ def allocate_bed(
     should_bill = generate_first_invoice if generate_first_invoice is not None else (cfg is not None)
     if should_bill:
         if prev_alloc is not None:
-            # Room change / transfer: if current month already has an invoice, apply prorated difference adjustment
             current_inv = m.HostelFee.objects.filter(
                 student=student,
                 billing_month=join_dt.replace(day=1),
@@ -384,24 +558,26 @@ def allocate_bed(
                         created_by=user,
                     )
             elif not current_inv:
-                _create_monthly_invoice_for_cycle(
+                _create_initial_plan_invoice(
                     alloc, first_bill_dt, next_due, include_admission_charges=False, created_by=user, request=request
                 )
         else:
-            _create_monthly_invoice_for_cycle(
-                alloc, first_bill_dt, next_due, include_admission_charges=(allocation_type == "new"), created_by=user, request=request
+            _create_initial_plan_invoice(
+                alloc, first_bill_dt, next_due, include_admission_charges=(allocation_type == "new"),
+                created_by=user, request=request,
             )
 
-    audit(request, f"hostel.allocate_{allocation_type}", alloc, f"{student.roll_no} -> {bed.bed_code} (₹{locked_monthly}/mo)", user=user)
-    notify(
-        [student.user, student.parent],
-        "Hostel Room Allocated",
-        f"Hostel admission {alloc.admission_no}: {hostel.name}, Room {room.room_number} ({room.get_room_type_display()}), "
-        f"Bed {bed.bed_number}. Monthly Fee: ₹{locked_monthly}.",
-        reverse("hostel:my_hostel"),
-        "success",
-        email=True,
-    )
+    if not alloc.is_demo:
+        audit(request, f"hostel.allocate_{allocation_type}", alloc, f"{student.roll_no} -> {bed.bed_code} (₹{locked_monthly}/mo)", user=user)
+        notify(
+            [student.user, student.parent],
+            "Hostel Room Allocated",
+            f"Hostel admission {alloc.admission_no}: {hostel.name}, Room {room.room_number} ({room.ac_label} {room.get_room_type_display()}), "
+            f"Bed {bed.bed_number}. Plan: {alloc.get_payment_plan_display()}.",
+            reverse("hostel:my_hostel"),
+            "success",
+            email=True,
+        )
     return alloc
 
 
@@ -459,28 +635,89 @@ def checkout_allocation(alloc, user=None, request=None, notes="", exit_date=None
                         created_by=user,
                     )
 
-    audit(request, "hostel.checkout", alloc, f"{alloc.student.roll_no} exited {eff_exit} freed {bed.bed_code}", user=user)
-    notify(
-        [alloc.student.user, alloc.student.parent],
-        "Hostel Check-Out Completed",
-        f"Check-out recorded for {alloc.admission_no} ({bed.bed_code}) effective {eff_exit:%d %b %Y}.",
-        reverse("hostel:my_hostel"),
-        "info",
-    )
+    if not alloc.is_demo:
+        audit(request, "hostel.checkout", alloc, f"{alloc.student.roll_no} exited {eff_exit} freed {bed.bed_code}", user=user)
+        notify(
+            [alloc.student.user, alloc.student.parent],
+            "Hostel Check-Out Completed",
+            f"Check-out recorded for {alloc.admission_no} ({bed.bed_code}) effective {eff_exit:%d %b %Y}.",
+            reverse("hostel:my_hostel"),
+            "info",
+        )
     return alloc
 
 
 @transaction.atomic
-def generate_monthly_invoices(target_month=None, as_of_date=None, hostel=None, user=None, request=None):
+def approve_discount_request(disc_req, user, approve=True, remarks="", request=None):
+    disc_req = m.HostelDiscountRequest.objects.select_for_update().select_related(
+        "student__user", "student__parent", "hostel_fee"
+    ).get(pk=disc_req.pk)
+    if disc_req.status != m.HostelDiscountRequest.Status.PENDING:
+        raise ValidationError("Discount request has already been processed.")
+
+    disc_req.approved_by = user
+    disc_req.approved_at = timezone.now()
+    disc_req.remarks = remarks
+
+    if not approve:
+        disc_req.status = m.HostelDiscountRequest.Status.REJECTED
+        disc_req.save()
+        if not disc_req.is_demo:
+            audit(request, "hostel.discount_reject", disc_req, remarks, user=user)
+        return disc_req
+
+    hf = disc_req.hostel_fee
+    if not hf:
+        raise ValidationError("Discount must be linked to a hostel invoice before approval.")
+    base = max(hf.gross - hf.security_deposit - hf.annual_discount_amount, Decimal("0"))
+    if disc_req.calc_mode == m.HostelDiscountRequest.CalcMode.PERCENT:
+        amt = (base * disc_req.value / Decimal("100")).quantize(Decimal("0.01"))
+    else:
+        amt = min(disc_req.value, hf.balance if hf.balance > 0 else hf.net)
+
+    disc_req.approved_amount = amt
+    disc_req.status = m.HostelDiscountRequest.Status.APPROVED
+    disc_req.save()
+
+    hf.scholarship_discount_amount += amt
+    hf.adjustment_notes = f"{disc_req.get_discount_type_display()}: -₹{amt}".strip()
+    hf.save(update_fields=["scholarship_discount_amount", "adjustment_notes", "updated_at"])
+    hf.ensure_invoice()
+
+    m.HostelFeeAdjustment.objects.create(
+        hostel_fee=hf,
+        adjustment_type=m.HostelFeeAdjustment.AdjustmentType.WAIVER,
+        amount=-amt,
+        reason=f"Approved {disc_req.get_discount_type_display()}: {disc_req.reason}",
+        created_by=user,
+    )
+    if not disc_req.is_demo:
+        audit(request, "hostel.discount_approve", disc_req, f"-₹{amt} on {hf.fee_no}", user=user)
+        notify(
+            [disc_req.student.user, disc_req.student.parent],
+            f"{disc_req.get_discount_type_display()} Approved",
+            f"Discount of ₹{amt} approved for {hf.fee_no}. Updated payable: ₹{hf.net}.",
+            reverse("hostel:my_fees"),
+            "success",
+            email=True,
+        )
+    return disc_req
+
+
+@transaction.atomic
+def generate_monthly_invoices(target_month=None, as_of_date=None, hostel=None, user=None, request=None, include_demo=False):
     """
-    Generate monthly invoices for all active hostel allocations using each student's
+    Generate monthly invoices for active monthly-plan hostel allocations using each student's
     individual joining billing day and locked-in monthly fee.
     """
     today = as_of_date or timezone.localdate()
     allocs = m.HostelAllocation.objects.filter(
         status__in=["allocated", "checked_in"],
         student__is_active=True,
+        payment_plan=m.HostelAllocation.PaymentPlan.MONTHLY,
     ).select_related("student__user", "student__parent", "hostel", "room")
+    if not include_demo:
+        allocs = allocs.filter(is_demo=False)
     if hostel:
         allocs = allocs.filter(hostel=hostel)
 
@@ -491,7 +728,7 @@ def generate_monthly_invoices(target_month=None, as_of_date=None, hostel=None, u
         if alloc.effective_exit_date and alloc.effective_exit_date < (target_month or today):
             skipped += 1
             continue
-        if alloc.monthly_fee <= 0 and alloc.locked_additional_charges <= 0:
+        if alloc.monthly_fee <= 0 and alloc.locked_mess_fee <= 0 and alloc.locked_additional_charges <= 0:
             skipped += 1
             continue
 
@@ -506,43 +743,56 @@ def generate_monthly_invoices(target_month=None, as_of_date=None, hostel=None, u
                 skipped += 1
                 continue
             due_dt = date(b_month.year, b_month.month, min(alloc.billing_day or alloc.joining_date.day, month_last))
-            # If target_month is the joining month, due date is 1 month from joining date
             if b_month == alloc.joining_date.replace(day=1):
                 period_start = alloc.joining_date
                 due_dt = add_months_clamped(alloc.joining_date, 1, alloc.billing_day)
             else:
-                # Cycle starts on previous month's billing day or the 1st if clamped
                 prev_cycle = add_months_clamped(b_month, -1, alloc.billing_day)
                 period_start = date(prev_cycle.year, prev_cycle.month, min(alloc.billing_day, calendar.monthrange(prev_cycle.year, prev_cycle.month)[1]))
                 if period_start < alloc.joining_date:
                     period_start = alloc.joining_date
-            hf = _create_monthly_invoice_for_cycle(
-                alloc, b_month, due_dt, include_admission_charges=False, created_by=user, request=request
-            )
-            if hf:
-                hf.period_start = period_start
-                hf.period_end = due_dt - timedelta(days=1) if due_dt > period_start else month_end
-                hf.save(update_fields=["period_start", "period_end", "updated_at"])
-                alloc.next_due_date = add_months_clamped(due_dt, 1, alloc.billing_day)
-                alloc.save(update_fields=["next_due_date", "updated_at"])
-                created.append(hf)
-            else:
+
+            if m.HostelFee.objects.filter(
+                student=alloc.student, billing_month=b_month, fee_category=m.HostelFee.FeeCategory.MONTHLY
+            ).exists():
                 skipped += 1
+                continue
+
+            hf = create_hostel_fee_with_invoice(
+                student=alloc.student,
+                allocation=alloc,
+                academic_year=alloc.academic_year or academic_year_for(b_month),
+                billing_label=f"{b_month:%b %Y} Monthly Hostel Fee",
+                fee_category=m.HostelFee.FeeCategory.MONTHLY,
+                room_rent=alloc.monthly_fee,
+                mess_fee=alloc.locked_mess_fee,
+                other_charges=alloc.locked_additional_charges,
+                payment_plan=m.HostelAllocation.PaymentPlan.MONTHLY,
+                due_date=due_dt,
+                billing_month=b_month,
+                period_start=period_start,
+                period_end=due_dt - timedelta(days=1) if due_dt > period_start else month_end,
+                is_demo=alloc.is_demo,
+                notes=f"Auto-billed for {alloc.room.ac_label} {alloc.room.get_room_type_display()}",
+                created_by=user,
+                request=request,
+                send_notification=not alloc.is_demo,
+            )
+            alloc.next_due_date = add_months_clamped(due_dt, 1, alloc.billing_day)
+            alloc.save(update_fields=["next_due_date", "updated_at"])
+            created.append(hf)
         else:
-            # Due-cycle driven: bill any cycle whose start/due has arrived up to `today`
             next_due = alloc.next_due_date or add_months_clamped(alloc.joining_date, 1, alloc.billing_day)
-            # First ensure joining month invoice if missing
             join_b_month = alloc.joining_date.replace(day=1)
             if not m.HostelFee.objects.filter(
                 student=alloc.student, billing_month=join_b_month, fee_category=m.HostelFee.FeeCategory.MONTHLY
             ).exists():
-                hf = _create_monthly_invoice_for_cycle(
+                hf = _create_initial_plan_invoice(
                     alloc, alloc.joining_date, next_due, include_admission_charges=(alloc.allocation_type == "new"),
                     created_by=user, request=request,
                 )
                 if hf:
                     created.append(hf)
-            # Then advance cycles while next_due <= today
             guard = 0
             while next_due <= today and guard < 24:
                 guard += 1
@@ -550,13 +800,33 @@ def generate_monthly_invoices(target_month=None, as_of_date=None, hostel=None, u
                 cycle_due = add_months_clamped(cycle_start, 1, alloc.billing_day)
                 if alloc.effective_exit_date and cycle_start > alloc.effective_exit_date:
                     break
-                hf = _create_monthly_invoice_for_cycle(
-                    alloc, cycle_start, cycle_due, include_admission_charges=False, created_by=user, request=request
-                )
-                if hf:
-                    created.append(hf)
-                else:
+                b_month = cycle_start.replace(day=1)
+                if m.HostelFee.objects.filter(
+                    student=alloc.student, billing_month=b_month, fee_category=m.HostelFee.FeeCategory.MONTHLY
+                ).exists():
                     skipped += 1
+                else:
+                    hf = create_hostel_fee_with_invoice(
+                        student=alloc.student,
+                        allocation=alloc,
+                        academic_year=alloc.academic_year or academic_year_for(cycle_start),
+                        billing_label=f"{cycle_start:%b %Y} Monthly Hostel Fee",
+                        fee_category=m.HostelFee.FeeCategory.MONTHLY,
+                        room_rent=alloc.monthly_fee,
+                        mess_fee=alloc.locked_mess_fee,
+                        other_charges=alloc.locked_additional_charges,
+                        payment_plan=m.HostelAllocation.PaymentPlan.MONTHLY,
+                        due_date=cycle_due,
+                        billing_month=b_month,
+                        period_start=cycle_start,
+                        period_end=cycle_due - timedelta(days=1),
+                        is_demo=alloc.is_demo,
+                        notes=f"Auto-billed for {alloc.room.ac_label} {alloc.room.get_room_type_display()}",
+                        created_by=user,
+                        request=request,
+                        send_notification=not alloc.is_demo,
+                    )
+                    created.append(hf)
                 next_due = cycle_due
                 alloc.next_due_date = next_due
                 alloc.save(update_fields=["next_due_date", "updated_at"])
@@ -567,12 +837,12 @@ def generate_monthly_invoices(target_month=None, as_of_date=None, hostel=None, u
 
 
 def send_hostel_fee_reminders(as_of_date=None, user=None, request=None):
-    """Send before-due, on-due, and overdue reminders using existing notify() infrastructure."""
+    """Send before-due, on-due, and overdue reminders for genuine (non-demo) unpaid invoices."""
     setting = m.HostelFeeReminderSetting.get_solo()
     if not setting.is_enabled:
         return 0
     today = as_of_date or timezone.localdate()
-    fees = m.HostelFee.objects.select_related("student__user", "student__parent", "invoice").all()
+    fees = m.HostelFee.objects.filter(is_demo=False).select_related("student__user", "student__parent", "invoice")
     sent = 0
     for hf in fees:
         if hf.balance <= 0:

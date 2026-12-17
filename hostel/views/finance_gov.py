@@ -24,12 +24,14 @@ from .. import models as m
 from ..exports import export_pdf, export_receipt_pdf, export_xlsx
 from ..services import (
     active_allocation_for,
+    approve_discount_request,
     create_hostel_fee_with_invoice,
     ensure_hostel_scope,
     generate_monthly_invoices,
     get_active_room_fee_config,
     hostel_recipients_for_notice,
     hostels_for_user,
+    seed_initial_fee_chart,
     send_hostel_fee_reminders,
 )
 
@@ -111,13 +113,16 @@ DEFAULT_CAPACITIES = {"single": 1, "double": 2, "triple": 3, "four": 4}
 
 @module_required("hostel_fees", FULL, "view")
 def room_fee_setup(request):
-    """Hostel Room Fee Setup page for Single, 2, 3, and 4 Sharing monthly per-student fees."""
+    """Hostel Room Fee Setup page for AC & Non-AC (Single, 2, 3, 4 Sharing) with academic-year history."""
+    from cms.forms import current_academic_year
+
     can_configure = request.user.is_superuser or request.user.role in (
         Role.SUPERADMIN, Role.HOSTEL_ADMIN, Role.CHIEF_WARDEN, Role.ACCOUNTANT
     ) and can(request.user, "hostel_fees", FULL)
-    hostels = m.Hostel.objects.filter(is_active=True)
+    hostels = m.Hostel.objects.filter(is_active=True, is_demo=False)
     hostel_id = request.GET.get("hostel") or request.POST.get("hostel") or ""
     selected_hostel = hostels.filter(pk=hostel_id).first() if hostel_id else None
+    ay_filter = request.GET.get("academic_year") or request.POST.get("academic_year") or current_academic_year()
 
     reminder_setting = m.HostelFeeReminderSetting.get_solo()
     reminder_form = f.HostelFeeReminderSettingForm(
@@ -125,6 +130,12 @@ def room_fee_setup(request):
     )
 
     if request.method == "POST":
+        if "load_initial_chart" in request.POST and can_configure:
+            cfgs, structs = seed_initial_fee_chart(academic_year=ay_filter, user=request.user)
+            audit(request, "hostel.seed_fee_chart", f"{ay_filter}", f"configs={cfgs}, structs={structs}")
+            messages.success(request, f"Loaded initial AC & Non-AC fee chart ({cfgs} room configs, {structs} fee structures).")
+            return redirect(f"{reverse('hostel:room_fee_setup')}?hostel={hostel_id}&academic_year={ay_filter}")
+
         if "send_reminders_now" in request.POST and can(request.user, "hostel_fees", FULL):
             sent = send_hostel_fee_reminders(user=request.user, request=request)
             messages.success(request, f"Sent {sent} hostel fee reminder notification(s).")
@@ -141,74 +152,102 @@ def room_fee_setup(request):
 
         if "save_room_fees" in request.POST and can_configure:
             saved_count = 0
-            for rtype, label in m.HostelRoomFeeConfig.SharingType.choices:
-                raw_fee = request.POST.get(f"fee_{rtype}", "").strip()
-                if raw_fee == "":
-                    continue
-                try:
-                    monthly_fee = Decimal(raw_fee).quantize(Decimal("0.01"))
-                    cap = int(request.POST.get(f"cap_{rtype}") or DEFAULT_CAPACITIES[rtype])
-                    sec_dep = Decimal(request.POST.get(f"dep_{rtype}") or "0").quantize(Decimal("0.01"))
-                    adm_fee = Decimal(request.POST.get(f"adm_{rtype}") or "0").quantize(Decimal("0.01"))
-                    add_chg = Decimal(request.POST.get(f"add_{rtype}") or "0").quantize(Decimal("0.01"))
-                    eff_str = request.POST.get(f"eff_{rtype}", "").strip()
-                    eff_dt = datetime.strptime(eff_str, "%Y-%m-%d").date() if eff_str else timezone.localdate()
-                except (InvalidOperation, ValueError):
-                    messages.error(request, f"Invalid numeric or date value for {label}.")
-                    return redirect(f"{reverse('hostel:room_fee_setup')}?hostel={hostel_id}")
+            for cat_code, cat_label in m.HostelRoom.AcCategory.choices:
+                for rtype, label in m.HostelRoomFeeConfig.SharingType.choices:
+                    key = f"{cat_code}_{rtype}"
+                    raw_fee = request.POST.get(f"fee_{key}", "").strip()
+                    # Backwards-compatible fallback if old field name fee_{rtype} is posted
+                    if raw_fee == "" and cat_code == "non_ac":
+                        raw_fee = request.POST.get(f"fee_{rtype}", "").strip()
+                        key_eff = rtype if raw_fee != "" else key
+                    else:
+                        key_eff = key
+                    if raw_fee == "":
+                        continue
+                    try:
+                        monthly_fee = Decimal(raw_fee).quantize(Decimal("0.01"))
+                        mess_fee = Decimal(request.POST.get(f"mess_{key_eff}") or "0").quantize(Decimal("0.01"))
+                        cap = int(request.POST.get(f"cap_{key_eff}") or DEFAULT_CAPACITIES[rtype])
+                        sec_dep = Decimal(request.POST.get(f"dep_{key_eff}") or "0").quantize(Decimal("0.01"))
+                        adm_fee = Decimal(request.POST.get(f"adm_{key_eff}") or "0").quantize(Decimal("0.01"))
+                        add_chg = Decimal(request.POST.get(f"add_{key_eff}") or "0").quantize(Decimal("0.01"))
+                        disc_pct = Decimal(request.POST.get(f"disc_{key_eff}") or "10.00").quantize(Decimal("0.01"))
+                        eff_str = request.POST.get(f"eff_{key_eff}", "").strip()
+                        eff_dt = datetime.strptime(eff_str, "%Y-%m-%d").date() if eff_str else timezone.localdate()
+                    except (InvalidOperation, ValueError):
+                        messages.error(request, f"Invalid numeric or date value for {cat_label} {label}.")
+                        return redirect(f"{reverse('hostel:room_fee_setup')}?hostel={hostel_id}")
 
-                if monthly_fee < 0 or sec_dep < 0 or adm_fee < 0 or add_chg < 0 or cap < 1:
-                    messages.error(request, f"Fee values must be non-negative and capacity at least 1 for {label}.")
-                    return redirect(f"{reverse('hostel:room_fee_setup')}?hostel={hostel_id}")
+                    if min(monthly_fee, mess_fee, sec_dep, adm_fee, add_chg, disc_pct) < 0 or disc_pct > 100 or cap < 1:
+                        messages.error(request, f"Invalid fee/discount values for {cat_label} {label}.")
+                        return redirect(f"{reverse('hostel:room_fee_setup')}?hostel={hostel_id}")
 
-                cfg = m.HostelRoomFeeConfig.objects.create(
-                    hostel=selected_hostel,
-                    room_type=rtype,
-                    monthly_fee=monthly_fee,
-                    room_capacity=cap,
-                    security_deposit=sec_dep,
-                    admission_fee=adm_fee,
-                    additional_charges=add_chg,
-                    effective_date=eff_dt,
-                    is_active=True,
-                    updated_by=request.user,
-                )
-                # Optionally update room rent on matching rooms for future allocations without altering existing student admissions
-                rooms_qs = m.HostelRoom.objects.filter(room_type=rtype)
-                if selected_hostel:
-                    rooms_qs = rooms_qs.filter(hostel=selected_hostel)
-                rooms_qs.update(monthly_rent=monthly_fee)
-                audit(request, "hostel.room_fee_setup", cfg, f"{label}: ₹{monthly_fee}/mo eff {eff_dt}")
-                saved_count += 1
+                    cfg = m.HostelRoomFeeConfig.objects.create(
+                        hostel=selected_hostel,
+                        academic_year=ay_filter,
+                        room_category=cat_code,
+                        room_type=rtype,
+                        monthly_fee=monthly_fee,
+                        mess_fee=mess_fee,
+                        room_capacity=cap,
+                        security_deposit=sec_dep,
+                        admission_fee=adm_fee,
+                        additional_charges=add_chg,
+                        annual_discount_percent=disc_pct,
+                        effective_date=eff_dt,
+                        is_active=True,
+                        updated_by=request.user,
+                    )
+                    rooms_qs = m.HostelRoom.objects.filter(room_type=rtype)
+                    if cat_code == "ac":
+                        rooms_qs = rooms_qs.filter(category__in=["ac", "suite"])
+                    else:
+                        rooms_qs = rooms_qs.exclude(category__in=["ac", "suite"])
+                    if selected_hostel:
+                        rooms_qs = rooms_qs.filter(hostel=selected_hostel)
+                    rooms_qs.update(monthly_rent=monthly_fee)
+                    audit(request, "hostel.room_fee_setup", cfg, f"{cat_label} {label}: Rent ₹{monthly_fee} + Mess ₹{mess_fee}")
+                    saved_count += 1
 
-            messages.success(request, f"Saved {saved_count} room sharing fee configuration(s). Existing student admissions remain unchanged.")
-            return redirect(f"{reverse('hostel:room_fee_setup')}?hostel={hostel_id}")
+            messages.success(request, f"Saved {saved_count} AC/Non-AC room fee configuration(s). Existing student admissions remain unchanged.")
+            return redirect(f"{reverse('hostel:room_fee_setup')}?hostel={hostel_id}&academic_year={ay_filter}")
 
-    tiers = []
+    category_groups = []
     today = timezone.localdate()
-    for rtype, label in m.HostelRoomFeeConfig.SharingType.choices:
-        cfg = (
-            m.HostelRoomFeeConfig.objects.filter(
-                is_active=True, hostel=selected_hostel, room_type=rtype
-            ).order_by("-effective_date", "-id").first()
-        )
-        if not cfg and selected_hostel:
-            cfg = get_active_room_fee_config(None, rtype, on_date=today)
-        tiers.append({
-            "code": rtype,
-            "label": label,
-            "default_cap": DEFAULT_CAPACITIES[rtype],
-            "cfg": cfg,
-            "effective_date": (cfg.effective_date if cfg else today).strftime("%Y-%m-%d"),
-        })
+    for cat_code, cat_label in m.HostelRoom.AcCategory.choices:
+        tiers = []
+        for rtype, label in m.HostelRoomFeeConfig.SharingType.choices:
+            cfg = (
+                m.HostelRoomFeeConfig.objects.filter(
+                    is_active=True, hostel=selected_hostel, room_category=cat_code, room_type=rtype
+                ).order_by("-effective_date", "-id").first()
+            )
+            if not cfg and selected_hostel:
+                cfg = get_active_room_fee_config(None, rtype, cat_code, on_date=today)
+            tiers.append({
+                "key": f"{cat_code}_{rtype}",
+                "code": rtype,
+                "label": label,
+                "default_cap": DEFAULT_CAPACITIES[rtype],
+                "cfg": cfg,
+                "effective_date": (cfg.effective_date if cfg else today).strftime("%Y-%m-%d"),
+            })
+        category_groups.append({"code": cat_code, "label": cat_label, "tiers": tiers})
 
-    history = m.HostelRoomFeeConfig.objects.select_related("hostel", "updated_by")[:20]
+    history = m.HostelRoomFeeConfig.objects.select_related("hostel", "updated_by")
+    if request.GET.get("hist_ay"):
+        history = history.filter(academic_year=request.GET["hist_ay"])
+    years = list(
+        m.HostelRoomFeeConfig.objects.exclude(academic_year="").values_list("academic_year", flat=True).distinct().order_by("-academic_year")
+    )
     return render(request, "portal/hostel/room_fee_setup.html", {
         "hostels": hostels,
         "selected_hostel": selected_hostel,
         "hostel_id": hostel_id,
-        "tiers": tiers,
-        "history": history,
+        "ay_filter": ay_filter,
+        "category_groups": category_groups,
+        "history": history[:30],
+        "years": years,
         "reminder_form": reminder_form,
         "can_configure": can_configure,
         "can_edit": can(request.user, "hostel_fees", FULL),
@@ -217,25 +256,31 @@ def room_fee_setup(request):
 
 @module_required("hostel_fees", FULL, "view")
 def finance_dashboard(request):
-    """Live Hostel Finance & Revenue Dashboard calculated strictly from DB records."""
+    """Live Hostel Finance & Revenue Dashboard with isolated Genuine vs Demo mode."""
     today = timezone.localdate()
-    scoped = hostels_for_user(request.user)
-    active_allocs = m.HostelAllocation.objects.filter(
-        hostel__in=scoped, status__in=["allocated", "checked_in"], student__is_active=True
-    ).select_related("room", "hostel", "student__user")
+    mode = request.GET.get("mode", "genuine")
+    is_demo = mode == "demo"
+    scoped = hostels_for_user(request.user).filter(is_demo=is_demo)
+    active_allocs = list(
+        m.HostelAllocation.objects.filter(
+            hostel__in=scoped, status__in=["allocated", "checked_in"], student__is_active=True, is_demo=is_demo
+        ).select_related("room", "hostel", "student__user")
+    )
 
     rooms_qs = m.HostelRoom.objects.filter(hostel__in=scoped)
     occupied_rooms = rooms_qs.filter(beds__is_occupied=True).distinct().count()
     vacant_rooms = max(rooms_qs.count() - occupied_rooms, 0)
 
-    expected_monthly = sum((a.monthly_fee for a in active_allocs), Decimal("0"))
+    expected_monthly = sum((a.monthly_fee + a.locked_mess_fee for a in active_allocs), Decimal("0"))
 
     fees = list(
-        m.HostelFee.objects.filter(Q(allocation__hostel__in=scoped) | Q(allocation__isnull=True))
+        m.HostelFee.objects.filter(Q(allocation__hostel__in=scoped) | Q(allocation__isnull=True), is_demo=is_demo)
         .select_related("invoice", "allocation__room", "student__user")
     )
     total_billed = sum((hf.net for hf in fees), Decimal("0"))
     total_collected = sum((hf.paid for hf in fees), Decimal("0"))
+    total_annual_discounts = sum((hf.annual_discount_amount for hf in fees), Decimal("0"))
+    total_scholarship_discounts = sum((hf.scholarship_discount_amount + hf.concession for hf in fees), Decimal("0"))
     overdue_amount = sum((hf.balance for hf in fees if hf.balance > 0 and hf.due_date < today), Decimal("0"))
     pending_amount = sum((hf.balance for hf in fees if hf.balance > 0 and hf.due_date >= today), Decimal("0"))
     total_outstanding = overdue_amount + pending_amount
@@ -263,7 +308,7 @@ def finance_dashboard(request):
     for rtype, label in m.HostelRoom.RoomType.choices:
         type_allocs = [a for a in active_allocs if a.room.room_type == rtype]
         type_fees = [hf for hf in fees if hf.allocation and hf.allocation.room.room_type == rtype]
-        exp_mo = sum((a.monthly_fee for a in type_allocs), Decimal("0"))
+        exp_mo = sum((a.monthly_fee + a.locked_mess_fee for a in type_allocs), Decimal("0"))
         billed = sum((hf.net for hf in type_fees), Decimal("0"))
         coll = sum((hf.paid for hf in type_fees), Decimal("0"))
         pend = sum((hf.balance for hf in type_fees), Decimal("0"))
@@ -278,6 +323,37 @@ def finance_dashboard(request):
                 "pending": pend,
             })
 
+    # AC vs Non-AC revenue breakdown
+    ac_rows = []
+    for cat_code, cat_label in m.HostelRoom.AcCategory.choices:
+        c_allocs = [a for a in active_allocs if a.room.ac_category == cat_code]
+        c_fees = [hf for hf in fees if hf.allocation and hf.allocation.room.ac_category == cat_code]
+        ac_rows.append({
+            "label": cat_label,
+            "students": len(c_allocs),
+            "billed": sum((hf.net for hf in c_fees), Decimal("0")),
+            "collected": sum((hf.paid for hf in c_fees), Decimal("0")),
+            "pending": sum((hf.balance for hf in c_fees), Decimal("0")),
+        })
+
+    # Monthly vs Annual Plan breakdown
+    plan_rows = []
+    for p_code, p_label in m.HostelAllocation.PaymentPlan.choices:
+        p_allocs = [a for a in active_allocs if a.payment_plan == p_code]
+        p_fees = [hf for hf in fees if hf.payment_plan == p_code]
+        plan_rows.append({
+            "label": p_label,
+            "students": len(p_allocs),
+            "billed": sum((hf.net for hf in p_fees), Decimal("0")),
+            "collected": sum((hf.paid for hf in p_fees), Decimal("0")),
+            "discounts": sum((hf.total_discount for hf in p_fees), Decimal("0")),
+            "pending": sum((hf.balance for hf in p_fees), Decimal("0")),
+        })
+
+    pending_discounts = m.HostelDiscountRequest.objects.filter(status="pending", is_demo=is_demo).count()
+    demo_alloc_count = m.HostelAllocation.objects.filter(is_demo=True, status__in=["allocated", "checked_in"]).count()
+    genuine_alloc_count = m.HostelAllocation.objects.filter(is_demo=False, status__in=["allocated", "checked_in"]).count()
+
     charts = json.dumps({
         "monthlyRevenue": {
             "labels": [r["mo"].strftime("%b %Y") for r in month_series],
@@ -291,12 +367,18 @@ def finance_dashboard(request):
     })
 
     return render(request, "portal/hostel/finance_dashboard.html", {
-        "total_students": active_allocs.count(),
+        "mode": mode,
+        "is_demo": is_demo,
+        "demo_alloc_count": demo_alloc_count,
+        "genuine_alloc_count": genuine_alloc_count,
+        "total_students": len(active_allocs),
         "occupied_rooms": occupied_rooms,
         "vacant_rooms": vacant_rooms,
         "expected_monthly": expected_monthly,
         "total_billed": total_billed,
         "total_collected": total_collected,
+        "total_annual_discounts": total_annual_discounts,
+        "total_scholarship_discounts": total_scholarship_discounts,
         "pending_amount": pending_amount,
         "overdue_amount": overdue_amount,
         "total_outstanding": total_outstanding,
@@ -305,6 +387,9 @@ def finance_dashboard(request):
         "monthly_total": monthly_total,
         "yearly_total": yearly_total,
         "sharing_rows": sharing_rows,
+        "ac_rows": ac_rows,
+        "plan_rows": plan_rows,
+        "pending_discounts": pending_discounts,
         "daily_series": daily_series,
         "yearly_series": yearly_series,
         "charts": charts,
@@ -352,17 +437,23 @@ def payment_receipt_pdf(request, payment_pk):
 
 @module_required("hostel_fees", FULL, "view")
 def fee_list(request):
-    scoped = hostels_for_user(request.user)
+    mode = request.GET.get("mode", "genuine")
+    is_demo = mode == "demo"
+    scoped = hostels_for_user(request.user).filter(is_demo=is_demo)
     qs = m.HostelFee.objects.filter(
-        Q(allocation__hostel__in=scoped) | Q(allocation__isnull=True)
-    ).select_related("student__user", "allocation__hostel", "invoice")
+        Q(allocation__hostel__in=scoped) | Q(allocation__isnull=True),
+        is_demo=is_demo,
+    ).select_related("student__user", "allocation__hostel", "allocation__room", "invoice")
     q = request.GET.get("q", "").strip()
     status = request.GET.get("status", "")
     category = request.GET.get("category", "")
+    plan = request.GET.get("plan", "")
     if q:
         qs = qs.filter(Q(fee_no__icontains=q) | Q(student__roll_no__icontains=q) | Q(student__user__first_name__icontains=q))
     if category:
         qs = qs.filter(fee_category=category)
+    if plan:
+        qs = qs.filter(payment_plan=plan)
 
     items = list(qs)
     if status:
@@ -375,12 +466,19 @@ def fee_list(request):
     page = Paginator(items, 25).get_page(request.GET.get("page"))
     gen_form = f.HostelFeeGenerateForm()
     return render(request, "portal/hostel/fee_list.html", {
+        "mode": mode,
+        "is_demo": is_demo,
+        "demo_count": m.HostelFee.objects.filter(is_demo=True).count(),
+        "genuine_count": m.HostelFee.objects.filter(is_demo=False).count(),
         "page": page,
         "q": q,
         "status": status,
         "category": category,
+        "plan": plan,
+        "plans": m.HostelAllocation.PaymentPlan.choices,
         "categories": m.HostelFee.FeeCategory.choices,
         "gen_form": gen_form,
+        "has_fee_structures": gen_form.fields["fee_structure"].queryset.exists(),
         "total_expected": total_expected,
         "total_collected": total_collected,
         "total_pending": total_pending,
@@ -389,20 +487,170 @@ def fee_list(request):
 
 
 @module_required("hostel_fees", FULL, "view")
-def fee_structure_list(request):
+def fee_structure_list(request, pk=None):
+    from cms.forms import current_academic_year
+
     structures = m.HostelFeeStructure.objects.select_related("hostel")
     can_edit = can(request.user, "hostel_fees", FULL)
-    form = f.HostelFeeStructureForm(request.POST or None)
-    if request.method == "POST" and can_edit and form.is_valid():
-        fs = form.save()
-        audit(request, "hostel.fee_structure", fs)
-        messages.success(request, f"Fee structure '{fs.name}' saved.")
-        return redirect("hostel:fee_structure_list")
+    editing = get_object_or_404(m.HostelFeeStructure, pk=pk) if pk else None
+    form = f.HostelFeeStructureForm(
+        request.POST if (request.method == "POST" and "save_sharing_structures" not in request.POST) else None,
+        instance=editing,
+    )
+    hostels = m.Hostel.objects.filter(is_active=True)
+
+    if request.method == "POST" and can_edit:
+        if "load_initial_chart" in request.POST:
+            cfgs, structs = seed_initial_fee_chart(academic_year=current_academic_year(), user=request.user)
+            audit(request, "hostel.seed_fee_chart", current_academic_year(), f"configs={cfgs}, structs={structs}")
+            messages.success(request, f"Loaded initial AC & Non-AC fee structures ({structs} structures, {cfgs} room configs).")
+            return redirect("hostel:fee_structure_list")
+
+        if "save_sharing_structures" in request.POST:
+            hostel_id = request.POST.get("bulk_hostel") or ""
+            target_hostel = hostels.filter(pk=hostel_id).first() if hostel_id else None
+            ay = (request.POST.get("bulk_academic_year") or current_academic_year()).strip()
+            cycle = request.POST.get("bulk_billing_cycle") or m.HostelFeeStructure.BillingCycle.SEMESTER
+            cat = request.POST.get("bulk_room_category") or m.HostelRoom.AcCategory.NON_AC
+            disc_pct = Decimal(request.POST.get("bulk_annual_discount") or "10.00").quantize(Decimal("0.01"))
+            if cycle not in dict(m.HostelFeeStructure.BillingCycle.choices):
+                cycle = m.HostelFeeStructure.BillingCycle.SEMESTER
+            saved = 0
+            for rtype, label in m.HostelRoomFeeConfig.SharingType.choices:
+                raw_rent = request.POST.get(f"bulk_rent_{rtype}", "").strip()
+                if raw_rent == "":
+                    continue
+                try:
+                    rent = Decimal(raw_rent).quantize(Decimal("0.01"))
+                    mess = Decimal(request.POST.get(f"bulk_mess_{rtype}") or "0").quantize(Decimal("0.01"))
+                    dep = Decimal(request.POST.get(f"bulk_dep_{rtype}") or "0").quantize(Decimal("0.01"))
+                    adm = Decimal(request.POST.get(f"bulk_adm_{rtype}") or "0").quantize(Decimal("0.01"))
+                    other = Decimal(request.POST.get(f"bulk_other_{rtype}") or "0").quantize(Decimal("0.01"))
+                except (InvalidOperation, ValueError):
+                    messages.error(request, f"Invalid amount entered for {label}.")
+                    return redirect("hostel:fee_structure_list")
+                if min(rent, mess, dep, adm, other) < 0:
+                    messages.error(request, f"Amounts cannot be negative for {label}.")
+                    return redirect("hostel:fee_structure_list")
+
+                scope_label = target_hostel.code if target_hostel else "All Hostels"
+                cat_lbl = dict(m.HostelRoom.AcCategory.choices).get(cat, "Non-AC")
+                name = (request.POST.get(f"bulk_name_{rtype}", "").strip()
+                        or f"{scope_label} {cat_lbl} {label} ({dict(m.HostelFeeStructure.BillingCycle.choices)[cycle]})")
+                fs, created = m.HostelFeeStructure.objects.update_or_create(
+                    hostel=target_hostel,
+                    room_category=cat,
+                    room_type=rtype,
+                    academic_year=ay,
+                    billing_cycle=cycle,
+                    defaults={
+                        "name": name,
+                        "room_rent": rent,
+                        "mess_fee": mess,
+                        "security_deposit": dep,
+                        "admission_fee": adm,
+                        "other_charges": other,
+                        "annual_discount_percent": disc_pct,
+                        "is_active": True,
+                    },
+                )
+                audit(request, f"hostel.fee_structure_{'create' if created else 'update'}", fs, f"₹{fs.total}")
+                saved += 1
+            if saved:
+                messages.success(request, f"Saved {saved} active hostel fee structure(s).")
+            else:
+                messages.warning(request, "Enter a fee amount for at least one sharing type before saving.")
+            return redirect("hostel:fee_structure_list")
+
+        if form.is_valid():
+            fs = form.save()
+            audit(request, f"hostel.fee_structure_{'update' if editing else 'create'}", fs, f"₹{fs.total}")
+            messages.success(request, f"Fee structure '{fs.name}' saved.")
+            return redirect("hostel:fee_structure_list")
+
     return render(request, "portal/hostel/fee_structures.html", {
         "structures": structures,
         "form": form,
+        "editing": editing,
+        "hostels": hostels.filter(is_demo=False),
+        "ac_categories": m.HostelRoom.AcCategory.choices,
+        "sharing_types": m.HostelRoomFeeConfig.SharingType.choices,
+        "billing_cycles": m.HostelFeeStructure.BillingCycle.choices,
+        "default_ay": current_academic_year(),
         "can_edit": can_edit,
     })
+
+
+@module_required("hostel_fees", FULL)
+@require_POST
+def fee_structure_toggle(request, pk):
+    fs = get_object_or_404(m.HostelFeeStructure, pk=pk)
+    fs.is_active = not fs.is_active
+    fs.save(update_fields=["is_active", "updated_at"])
+    state = "activated" if fs.is_active else "deactivated"
+    audit(request, "hostel.fee_structure_toggle", fs, state)
+    messages.success(request, f"Fee structure '{fs.name}' {state}.")
+    return redirect("hostel:fee_structure_list")
+
+
+@module_required("hostel_fees", FULL, "view")
+def discount_list(request):
+    mode = request.GET.get("mode", "genuine")
+    is_demo = mode == "demo"
+    qs = m.HostelDiscountRequest.objects.filter(is_demo=is_demo).select_related(
+        "student__user", "hostel_fee", "requested_by", "approved_by"
+    )
+    status = request.GET.get("status", "")
+    if status:
+        qs = qs.filter(status=status)
+
+    can_edit = can(request.user, "hostel_fees", FULL)
+    can_approve = request.user.is_superuser or request.user.role in (
+        Role.SUPERADMIN, Role.HOSTEL_ADMIN, Role.CHIEF_WARDEN, Role.PRINCIPAL
+    )
+    form = f.HostelDiscountRequestForm(request.POST or None)
+    if request.method == "POST" and can_edit and form.is_valid():
+        dr = form.save(commit=False)
+        dr.requested_by = request.user
+        dr.save()
+        if request.POST.get("approve_now") == "1" and can_approve and dr.hostel_fee_id:
+            approve_discount_request(dr, request.user, approve=True, remarks="Approved on creation", request=request)
+            messages.success(request, f"Scholarship/Discount approved (₹{dr.approved_amount}).")
+        else:
+            audit(request, "hostel.discount_request", dr)
+            messages.success(request, "Discount request submitted for Admin approval.")
+        return redirect("hostel:discount_list")
+
+    page = Paginator(qs, 20).get_page(request.GET.get("page"))
+    return render(request, "portal/hostel/discount_list.html", {
+        "mode": mode,
+        "is_demo": is_demo,
+        "page": page,
+        "status": status,
+        "statuses": m.HostelDiscountRequest.Status.choices,
+        "form": form,
+        "can_edit": can_edit,
+        "can_approve": can_approve,
+    })
+
+
+@module_required("hostel_fees", FULL)
+@require_POST
+def discount_decide(request, pk, decision):
+    if not (request.user.is_superuser or request.user.role in (
+        Role.SUPERADMIN, Role.HOSTEL_ADMIN, Role.CHIEF_WARDEN, Role.PRINCIPAL
+    )):
+        raise PermissionDenied("Only Admin / Chief Warden / Principal can approve hostel discounts.")
+    dr = get_object_or_404(m.HostelDiscountRequest, pk=pk)
+    try:
+        approve_discount_request(
+            dr, request.user, approve=(decision == "approve"),
+            remarks=request.POST.get("remarks", "").strip(), request=request,
+        )
+        messages.success(request, f"Discount request {decision}d.")
+    except Exception as exc:
+        messages.error(request, str(exc))
+    return redirect("hostel:discount_list")
 
 
 @module_required("hostel_fees", FULL)
@@ -420,6 +668,14 @@ def fee_generate(request):
         elif fs.hostel_id:
             allocs = allocs.filter(hostel_id=fs.hostel_id)
 
+        if not allocs.exists():
+            scope = d["hostel"].name if d["hostel"] else (fs.hostel.name if fs.hostel else "All Hostels")
+            messages.warning(
+                request,
+                f"No active student allocations matched {scope} for {fs.sharing_label}.",
+            )
+            return redirect("hostel:fee_list")
+
         created = skipped = 0
         for alloc in allocs:
             if m.HostelFee.objects.filter(
@@ -427,6 +683,10 @@ def fee_generate(request):
             ).exists():
                 skipped += 1
                 continue
+            ann_disc = Decimal("0")
+            if fs.billing_cycle == m.HostelFeeStructure.BillingCycle.ANNUAL and fs.annual_discount_percent > 0:
+                ann_disc = ((fs.room_rent + fs.mess_fee) * fs.annual_discount_percent / Decimal("100")).quantize(Decimal("0.01"))
+            plan = "annual" if fs.billing_cycle == m.HostelFeeStructure.BillingCycle.ANNUAL else "monthly"
             create_hostel_fee_with_invoice(
                 student=alloc.student,
                 allocation=alloc,
@@ -441,6 +701,8 @@ def fee_generate(request):
                 electricity_charges=fs.electricity_charges,
                 maintenance_charges=fs.maintenance_charges,
                 other_charges=fs.other_charges,
+                payment_plan=plan,
+                annual_discount_amount=ann_disc,
                 due_date=d["due_date"],
                 created_by=request.user,
                 request=request,
@@ -448,7 +710,8 @@ def fee_generate(request):
             created += 1
         messages.success(request, f"Generated {created} hostel fee invoice(s); skipped {skipped} already billed.")
     else:
-        messages.error(request, "Invalid batch generation parameters.")
+        errs = "; ".join(f"{k}: {', '.join(v)}" for k, v in form.errors.items())
+        messages.error(request, f"Could not generate invoices — {errs}")
     return redirect("hostel:fee_list")
 
 
@@ -464,6 +727,7 @@ def fee_manual(request):
             academic_year=d["academic_year"],
             billing_label=d["billing_label"],
             fee_category=d["fee_category"],
+            payment_plan=d["payment_plan"],
             admission_fee=d["admission_fee"],
             room_rent=d["room_rent"],
             mess_fee=d["mess_fee"],
@@ -472,6 +736,8 @@ def fee_manual(request):
             maintenance_charges=d["maintenance_charges"],
             other_charges=d["other_charges"],
             fine_amount=d["fine_amount"],
+            annual_discount_amount=d["annual_discount_amount"],
+            scholarship_discount_amount=d["scholarship_discount_amount"],
             concession=d["concession"],
             due_date=d["due_date"],
             notes=d["notes"],
@@ -877,10 +1143,12 @@ def _build_report(rtype, scoped_hostels, hostel_id, date_from, date_to, extra=No
     extra = extra or {}
     block_id = extra.get("block_id", "")
     room_type = extra.get("room_type", "")
+    room_category = extra.get("room_category", "")
     student_q = extra.get("student_q", "")
     pay_status = extra.get("payment_status", "")
     month_val = extra.get("month_val", "")
     year_val = extra.get("year_val", "")
+    is_demo = bool(extra.get("is_demo", False))
 
     if hostel_id:
         scoped_hostels = scoped_hostels.filter(pk=hostel_id)
@@ -952,7 +1220,10 @@ def _build_report(rtype, scoped_hostels, hostel_id, date_from, date_to, extra=No
         return "Mess Expenses Report", headers, rows
 
     if rtype == "fee_collection":
-        qs = m.HostelFee.objects.filter(Q(allocation__hostel__in=scoped_hostels) | Q(allocation__isnull=True)).select_related(
+        qs = m.HostelFee.objects.filter(
+            Q(allocation__hostel__in=scoped_hostels) | Q(allocation__isnull=True),
+            is_demo=is_demo,
+        ).select_related(
             "student__user", "invoice", "allocation__room__block", "allocation__hostel"
         )
         if date_from:
@@ -967,28 +1238,40 @@ def _build_report(rtype, scoped_hostels, hostel_id, date_from, date_to, extra=No
             qs = qs.filter(allocation__room__block_id=block_id)
         if room_type:
             qs = qs.filter(allocation__room__room_type=room_type)
+        if room_category == "ac":
+            qs = qs.filter(allocation__room__category__in=["ac", "suite"])
+        elif room_category == "non_ac":
+            qs = qs.exclude(allocation__room__category__in=["ac", "suite"])
         if student_q:
             qs = qs.filter(Q(student__roll_no__icontains=student_q) | Q(student__user__first_name__icontains=student_q))
         items = list(qs)
         if pay_status:
             items = [hf for hf in items if hf.status == pay_status]
-        headers = ["Fee No", "Roll No", "Student", "Room Type", "Billing", "Net", "Paid", "Balance", "Due Date", "Status"]
+        headers = ["Fee No", "Roll No", "Student", "Room / AC", "Plan", "Billing", "Discount", "Net", "Paid", "Balance", "Due Date", "Status"]
         rows = [[
             hf.fee_no, hf.student.roll_no, hf.student.user.display_name,
-            hf.allocation.room.get_room_type_display() if hf.allocation else "-",
-            hf.billing_label, hf.net, hf.paid, hf.balance, hf.due_date, hf.status
+            f"{hf.allocation.room.get_room_type_display()} ({hf.allocation.room.ac_label})" if hf.allocation else "-",
+            hf.get_payment_plan_display(),
+            hf.billing_label, hf.total_discount, hf.net, hf.paid, hf.balance, hf.due_date, hf.status
         ] for hf in items]
         return "Hostel Fee Collection Report", headers, rows
 
     if rtype == "fee_defaulters":
         today = timezone.localdate()
-        qs = m.HostelFee.objects.filter(Q(allocation__hostel__in=scoped_hostels) | Q(allocation__isnull=True)).select_related(
+        qs = m.HostelFee.objects.filter(
+            Q(allocation__hostel__in=scoped_hostels) | Q(allocation__isnull=True),
+            is_demo=is_demo,
+        ).select_related(
             "student__user", "invoice", "allocation__room"
         )
         if block_id:
             qs = qs.filter(allocation__room__block_id=block_id)
         if room_type:
             qs = qs.filter(allocation__room__room_type=room_type)
+        if room_category == "ac":
+            qs = qs.filter(allocation__room__category__in=["ac", "suite"])
+        elif room_category == "non_ac":
+            qs = qs.exclude(allocation__room__category__in=["ac", "suite"])
         if student_q:
             qs = qs.filter(Q(student__roll_no__icontains=student_q) | Q(student__user__first_name__icontains=student_q))
         headers = ["Fee No", "Roll No", "Student", "Billing", "Due Date", "Net", "Paid", "Balance", "Status"]
@@ -1034,13 +1317,16 @@ def _build_report(rtype, scoped_hostels, hostel_id, date_from, date_to, extra=No
 
 @module_required("hostel", FULL, "view", "warden")
 def reports(request):
-    scoped = hostels_for_user(request.user)
+    mode = request.GET.get("mode", "genuine")
+    is_demo = mode == "demo"
+    scoped = hostels_for_user(request.user).filter(is_demo=is_demo)
     rtype = request.GET.get("type", "occupancy")
     if rtype not in dict(REPORT_TYPES):
         rtype = "occupancy"
     hostel_id = request.GET.get("hostel", "")
     block_id = request.GET.get("block", "")
     room_type = request.GET.get("room_type", "")
+    room_category = request.GET.get("room_category", "")
     student_q = request.GET.get("student", "").strip()
     payment_status = request.GET.get("payment_status", "")
     month_val = request.GET.get("month", "")
@@ -1059,21 +1345,25 @@ def reports(request):
     extra = {
         "block_id": block_id,
         "room_type": room_type,
+        "room_category": room_category,
         "student_q": student_q,
         "payment_status": payment_status,
         "month_val": month_val if month_val.isdigit() else "",
         "year_val": year_val if year_val.isdigit() else "",
+        "is_demo": is_demo,
     }
     title, headers, rows = _build_report(rtype, scoped, hostel_id, date_from, date_to, extra=extra)
     exp = request.GET.get("export")
     if exp == "xlsx":
         return export_xlsx(f"hostel_{rtype}.xlsx", title, headers, rows)
     if exp == "pdf":
-        subtitle = f"Generated {timezone.localtime():%d %b %Y %H:%M} | Records: {len(rows)}"
+        subtitle = f"Generated {timezone.localtime():%d %b %Y %H:%M} | Mode: {'DEMO' if is_demo else 'Genuine'} | Records: {len(rows)}"
         return export_pdf(f"hostel_{rtype}.pdf", title, subtitle, headers, rows)
 
     blocks = m.HostelBlock.objects.filter(hostel__in=scoped).select_related("hostel")
     return render(request, "portal/hostel/reports.html", {
+        "mode": "demo" if is_demo else "genuine",
+        "is_demo": is_demo,
         "report_types": REPORT_TYPES,
         "rtype": rtype,
         "title": title,
@@ -1082,9 +1372,11 @@ def reports(request):
         "hostels": scoped,
         "blocks": blocks,
         "room_types": m.HostelRoom.RoomType.choices,
+        "ac_categories": m.HostelRoom.AcCategory.choices,
         "hostel_id": hostel_id,
         "block_id": block_id,
         "room_type": room_type,
+        "room_category": room_category,
         "student_q": student_q,
         "payment_status": payment_status,
         "month_val": month_val,

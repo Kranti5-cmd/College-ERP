@@ -3,6 +3,14 @@
 {% block title %}Room Allocations{% endblock %}
 {% block page_title %}Hostel Allocations &amp; Check-In / Out{% endblock %}
 {% block content %}
+<div class="card-p mb-3 py-2 px-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
+    <div class="d-flex align-items-center gap-2">
+        <span class="small fw-semibold text-muted">Scope:</span>
+        <a href="?mode=genuine" class="btn-sm-p {% if not is_demo %}btn-theme{% else %}btn-ghost{% endif %}">Genuine Allocations ({{ genuine_count }})</a>
+        <a href="?mode=demo" class="btn-sm-p {% if is_demo %}btn-theme{% else %}btn-ghost{% endif %}"><i class="fa-solid fa-flask"></i> DEMO Allocations ({{ demo_count }})</a>
+    </div>
+    <a href="{% url 'hostel:fee_list' %}?mode={{ mode }}" class="btn-ghost btn-sm-p"><i class="fa-solid fa-indian-rupee-sign"></i> Hostel Fees</a>
+</div>
 {% if change_requests %}
 <div class="card-p mb-3">
     <div class="card-head"><h2>Pending Room Change / Transfer / Renewal Requests ({{ change_requests|length }})</h2></div>
@@ -24,6 +32,7 @@
 <div class="card-p">
     <div class="toolbar">
         <form method="get">
+            <input type="hidden" name="mode" value="{{ mode }}">
             <input name="q" value="{{ q }}" class="form-control" placeholder="Adm no / Roll no / Room…">
             <select name="hostel" class="form-select" onchange="this.form.submit()">
                 <option value="">All Hostels</option>
@@ -38,16 +47,16 @@
         {% if can_edit %}<a href="{% url 'hostel:allocate_direct' %}" class="btn-theme"><i class="fa-solid fa-plus"></i> Allocate Bed</a>{% endif %}
     </div>
     <div class="table-wrap"><table class="table-p">
-        <thead><tr><th>Adm No</th><th>Student</th><th>Hostel / Room / Bed</th><th>Type</th><th>Year</th><th>Rent</th><th>Status</th>{% if can_edit %}<th class="actions">Actions</th>{% endif %}</tr></thead>
+        <thead><tr><th>Adm No</th><th>Student</th><th>Hostel / Room / Bed</th><th>Plan</th><th>Year</th><th>Rent + Mess</th><th>Status</th>{% if can_edit %}<th class="actions">Actions</th>{% endif %}</tr></thead>
         <tbody>
         {% for a in page %}
         <tr>
             <td><strong>{{ a.admission_no }}</strong></td>
             <td>{{ a.student.user.display_name }}<div class="small text-muted">{{ a.student.roll_no }}</div></td>
-            <td>{{ a.hostel.code }} · Room {{ a.room.room_number }} · Bed {{ a.bed.bed_number }}</td>
-            <td>{{ a.get_allocation_type_display }}</td>
+            <td>{{ a.hostel.code }} · {{ a.room.ac_label }} {{ a.room.room_number }} · Bed {{ a.bed.bed_number }}</td>
+            <td>{{ a.get_payment_plan_display }}</td>
             <td>{{ a.academic_year }}</td>
-            <td>₹{{ a.monthly_rent|intcomma }}</td>
+            <td>₹{{ a.monthly_rent|intcomma }}{% if a.locked_mess_fee %} + ₹{{ a.locked_mess_fee|intcomma }}{% endif %}</td>
             <td><span class="st st-{{ a.status }}">{{ a.get_status_display }}</span></td>
             {% if can_edit %}
             <td class="actions">

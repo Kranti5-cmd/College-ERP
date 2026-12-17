@@ -1,0 +1,85 @@
+{% extends "portal/base.html" %}
+{% load humanize %}
+{% block title %}Hostel Discounts &amp; Scholarships{% endblock %}
+{% block page_title %}Hostel Scholarship &amp; Special Discounts{% endblock %}
+{% block crumb %}<a href="{% url 'hostel:finance_dashboard' %}">Hostel Finance</a> / Discounts &amp; Scholarships{% endblock %}
+{% block content %}
+<div class="card-p mb-3 py-2 px-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
+    <div class="d-flex align-items-center gap-2">
+        <span class="small fw-semibold text-muted">Scope:</span>
+        <a href="?mode=genuine" class="btn-sm-p {% if not is_demo %}btn-theme{% else %}btn-ghost{% endif %}">Genuine Records</a>
+        <a href="?mode=demo" class="btn-sm-p {% if is_demo %}btn-theme{% else %}btn-ghost{% endif %}"><i class="fa-solid fa-flask"></i> DEMO Records</a>
+    </div>
+    <div class="d-flex gap-2">
+        <a href="{% url 'hostel:finance_dashboard' %}?mode={{ mode }}" class="btn-ghost btn-sm-p"><i class="fa-solid fa-chart-line"></i> Finance Dashboard</a>
+        <a href="{% url 'hostel:fee_list' %}?mode={{ mode }}" class="btn-ghost btn-sm-p"><i class="fa-solid fa-list"></i> All Invoices</a>
+    </div>
+</div>
+
+<div class="row g-3">
+    {% if can_edit and not is_demo %}
+    <div class="col-lg-4"><div class="card-p">
+        <div class="card-head"><h2>Request Scholarship / Special Discount</h2></div>
+        <form method="post">{% csrf_token %}
+            {% include "website/partials/form_fields.html" %}
+            <button class="btn-theme"><i class="fa-solid fa-paper-plane"></i> Submit for Admin Approval</button>
+        </form>
+    </div></div>
+    {% endif %}
+
+    <div class="{% if can_edit and not is_demo %}col-lg-8{% else %}col-12{% endif %}"><div class="card-p">
+        <div class="toolbar">
+            <form method="get">
+                <input type="hidden" name="mode" value="{{ mode }}">
+                <select name="status" class="form-select" onchange="this.form.submit()">
+                    <option value="">All Statuses</option>
+                    {% for k, v in statuses %}
+                    <option value="{{ k }}" {% if k == status %}selected{% endif %}>{{ v }}</option>
+                    {% endfor %}
+                </select>
+            </form>
+        </div>
+        <div class="table-wrap"><table class="table-p">
+            <thead>
+                <tr>
+                    <th>Student</th>
+                    <th>Type</th>
+                    <th>Fee Invoice</th>
+                    <th>Amount</th>
+                    <th>Reason</th>
+                    <th>Status</th>
+                    <th>Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for d in page %}
+                <tr>
+                    <td>{{ d.student.user.display_name }}<div class="small text-muted">{{ d.student.roll_no }}</div></td>
+                    <td>{{ d.get_discount_type_display }}</td>
+                    <td>{% if d.hostel_fee %}<a href="{% url 'hostel:fee_detail' d.hostel_fee.pk %}">{{ d.hostel_fee.fee_no }}</a>{% else %}<span class="text-muted">Account Credit</span>{% endif %}</td>
+                    <td>
+                        {% if d.calc_mode == 'percent' %}<strong>{{ d.value }}%</strong>{% else %}<strong>₹{{ d.value|intcomma }}</strong>{% endif %}
+                        {% if d.approved_amount > 0 %}<div class="small text-success">Applied: ₹{{ d.approved_amount|intcomma }}</div>{% endif %}
+                    </td>
+                    <td class="small">{{ d.reason|truncatechars:60 }}</td>
+                    <td><span class="st st-{{ d.status }}">{{ d.get_status_display }}</span></td>
+                    <td class="actions">
+                        {% if d.status == 'pending' and can_approve %}
+                        <form method="post" action="{% url 'hostel:discount_decide' d.pk 'approve' %}" class="d-inline">{% csrf_token %}<button class="btn-theme btn-ok btn-sm-p">Approve</button></form>
+                        <form method="post" action="{% url 'hostel:discount_decide' d.pk 'reject' %}" class="d-inline">{% csrf_token %}<button class="btn-ghost btn-danger-p btn-sm-p">Reject</button></form>
+                        {% elif d.approved_by %}
+                        <span class="small text-muted">by {{ d.approved_by.username }}</span>
+                        {% else %}
+                        —
+                        {% endif %}
+                    </td>
+                </tr>
+                {% empty %}
+                <tr><td colspan="7" class="empty">No scholarship or special discount requests yet.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table></div>
+        {% include "portal/partials/pager.html" %}
+    </div></div>
+</div>
+{% endblock %}

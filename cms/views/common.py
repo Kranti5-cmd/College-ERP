@@ -20,13 +20,13 @@ from ..permissions import can, module_required
 def _institution_stats(user):
     """Institution-wide analytics (section 3.7). HODs get department-scoped numbers."""
     dept = user.department_id if user.role == Role.HOD else None
-    students = m.Student.objects.filter(is_active=True)
+    students = m.Student.objects.filter(is_active=True).exclude(roll_no__startswith="DEMO-")
     faculty = m.FacultyProfile.objects.all()
     apps = m.Application.objects.all()
-    invoices = m.Invoice.objects.all()
-    records = m.AttendanceRecord.objects.all()
-    marks = m.Mark.objects.filter(exam__is_published=True)
-    placements = m.PlacementApplication.objects.all()
+    invoices = m.Invoice.objects.exclude(student__roll_no__startswith="DEMO-")
+    records = m.AttendanceRecord.objects.exclude(student__roll_no__startswith="DEMO-")
+    marks = m.Mark.objects.filter(exam__is_published=True).exclude(student__roll_no__startswith="DEMO-")
+    placements = m.PlacementApplication.objects.exclude(student__roll_no__startswith="DEMO-")
     if dept:
         students = students.filter(course__department_id=dept)
         faculty = faculty.filter(department_id=dept)
