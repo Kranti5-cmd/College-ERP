@@ -313,18 +313,38 @@ class Command(BaseCommand):
                     },
                 )
 
-        # ---------------------------------------------------------------- 4. Ensure 100 Students Exist (60 existing + 40 new)
+        # ---------------------------------------------------------------- 4. Ensure 100 Students Exist (and default batches if DB is fresh)
+        if not cm.Batch.objects.exists():
+            default_programs = [
+                ("Computer Science & Engineering", "CSE", "B.Tech in Computer Science & Engineering", "BTCSE", "UG", 4, 8, 180, 1),
+                ("Electronics & Communication Engineering", "ECE", "B.Tech in Electronics & Communication", "BTECE", "UG", 4, 8, 120, 3),
+                ("Mechanical Engineering", "ME", "B.Tech in Mechanical Engineering", "BTME", "UG", 4, 8, 120, 3),
+                ("Business Administration", "MBA", "Master of Business Administration", "MBA", "PG", 2, 4, 120, 1),
+                ("Computer Applications", "MCA", "Master of Computer Applications", "MCA", "PG", 2, 4, 60, 1),
+            ]
+            for dname, dcode, cname, ccode, level, yrs, sems, seats, sem in default_programs:
+                dept, _ = cm.Department.objects.get_or_create(code=dcode, defaults={"name": dname})
+                course, _ = cm.Course.objects.get_or_create(
+                    code=ccode,
+                    defaults={
+                        "name": cname, "department": dept, "level": level,
+                        "duration_years": yrs, "total_semesters": sems, "seats": seats,
+                    },
+                )
+                cm.Batch.objects.get_or_create(
+                    course=course, start_year=year - (sem // 2), section="A",
+                    defaults={"academic_year": ay, "current_semester": sem},
+                )
+
         batches = list(cm.Batch.objects.select_related("course").all())
         existing_students = list(cm.Student.objects.select_related("user", "course", "batch").order_by("id"))
         students_pool = list(existing_students)
 
-        # Current counts: make sure we reach at least 100 total students with balanced genders (55 Male, 45 Female)
+        # Ensure at least 55 Male and 45 Female students exist (100 hostel students total)
         current_male = sum(1 for s in students_pool if (s.gender or "").strip().lower() == "male")
         current_female = sum(1 for s in students_pool if (s.gender or "").strip().lower() == "female")
-        needed_total = max(0, 100 - len(students_pool))
-        target_male = 55
-        needed_male = max(0, min(needed_total, target_male - current_male))
-        needed_female = max(0, needed_total - needed_male)
+        needed_male = max(0, 55 - current_male)
+        needed_female = max(0, 45 - current_female)
 
         genders_to_create = ["Male"] * needed_male + ["Female"] * needed_female
         random.shuffle(genders_to_create)
