@@ -52,10 +52,15 @@ class Command(BaseCommand):
         depts = {d.code: d for d in m.Department.objects.all()}
         books = []
         for i, (t, a, p, d, c) in enumerate(BOOKS, 1):
-            b, _ = m.Book.objects.get_or_create(accession_no=f"LIB{i:04d}", defaults={
+            b, created_book = m.Book.objects.get_or_create(accession_no=f"LIB{i:04d}", defaults={
                 "title": t, "author": a, "publisher": p, "category": c, "department": depts.get(d),
-                "total_copies": random.randint(2, 6), "rack": f"R{(i % 8) + 1}-S{(i % 4) + 1}",
+                "total_copies": random.randint(2, 6), "section": d or {"competitive": "Competitive", "journal": "Periodicals", "magazine": "Periodicals", "fiction": "General Reading"}.get(c, "General"),
+                "rack": f"R{(i % 8) + 1}", "row": str((i % 5) + 1),
                 "price": Decimal(random.randint(250, 1200)), "year": random.randint(2012, 2025)})
+            if not created_book and not b.row:  # books seeded before shelf locations existed
+                b.section = b.section or (d or "General")
+                b.rack, b.row = f"R{(i % 8) + 1}", str((i % 5) + 1)
+                b.save(update_fields=["section", "rack", "row", "updated_at"])
             books.append(b)
         if m.BookIssue.objects.exists():
             self.stdout.write("Library issues already exist — skipped history.")

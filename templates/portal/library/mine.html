@@ -11,8 +11,8 @@
 <div class="card-p mb-3">
     <div class="card-head"><h2>Currently borrowed</h2><a href="{% url 'cms:resource_list' 'book' %}" class="small">Browse catalogue</a></div>
     <div class="table-wrap"><table class="table-p">
-        <thead><tr><th>Book</th><th>Issued</th><th>Due</th><th>Status</th><th>Fine so far</th></tr></thead>
-        <tbody>{% for i in current %}<tr><td>{{ i.book.title }}<div class="small text-muted">{{ i.book.author }}</div></td><td>{{ i.issued_on|date:"d M Y" }}</td><td>{{ i.due_on|date:"d M Y" }}</td><td><span class="st st-{{ i.status|slugify }}">{{ i.status }}</span></td><td>{% if i.current_fine %}₹{{ i.current_fine|floatformat:0 }}{% else %}—{% endif %}</td></tr>{% empty %}<tr><td colspan="5" class="empty">You have no books right now.</td></tr>{% endfor %}</tbody>
+        <thead><tr><th>Book</th><th>Shelf location</th><th>Issued</th><th>Due</th><th>Status</th><th>Fine so far</th></tr></thead>
+        <tbody>{% for i in current %}<tr><td>{{ i.book.title }}<div class="small text-muted">{{ i.book.author }}</div></td><td class="small">{{ i.book.location }}</td><td>{{ i.issued_on|date:"d M Y" }}</td><td>{{ i.due_on|date:"d M Y" }}</td><td><span class="st st-{{ i.status|slugify }}">{{ i.status }}</span></td><td>{% if i.current_fine %}₹{{ i.current_fine|floatformat:0 }}{% else %}—{% endif %}</td></tr>{% empty %}<tr><td colspan="6" class="empty">You have no books right now.</td></tr>{% endfor %}</tbody>
     </table></div>
     <p class="small text-muted mt-2 mb-0">Return books by the due date — late fine is ₹{{ fine_rate|floatformat:0 }} per day.</p>
 </div>
