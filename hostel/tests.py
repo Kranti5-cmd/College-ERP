@@ -748,3 +748,123 @@ class HostelWorkflowTests(TestCase):
         inv_list = self.client.get(reverse("cms:invoices"))
         self.assertEqual(inv_list.status_code, 200)
         self.assertNotContains(inv_list, "DEMO-26-001")
+
+    def test_init_configurable_fee_structures_no_dummy_and_zero_guard(self):
+        from django.core.management import call_command
+
+        hostel, _, _, room_double = self._setup_hostel_hierarchy()
+        bed_d1 = room_double.beds.first()
+        allocate_bed(
+            student=self.stu1, bed_id=bed_d1.pk, academic_year="2026-2027",
+            user=self.hostel_admin, check_in_now=True,
+            joining_date=date.today(), payment_plan="monthly", generate_first_invoice=False,
+        )
+
+        call_command("init_hostel_fee_structures", academic_year="2026-2027")
+        self.assertEqual(
+            set(hm.HostelFeeStructure.objects.filter(is_active=True).values_list("room_type", flat=True)),
+            {"single", "double", "triple", "four"},
+        )
+        for fs in hm.HostelFeeStructure.objects.all():
+            self.assertEqual(fs.total, Decimal("0.00"))
+
+        self.login(self.hostel_admin)
+        fee_page = self.client.get(reverse("hostel:fee_list"))
+        self.assertContains(fee_page, "Single Sharing")
+        self.assertContains(fee_page, "2 Sharing")
+        self.assertContains(fee_page, "3 Sharing")
+        self.assertContains(fee_page, "4 Sharing")
+
+        fs_double = hm.HostelFeeStructure.objects.get(room_type="double")
+        # Attempting to generate with unconfigured ₹0.00 structure should not create a ₹0 invoice
+        self.client.post(reverse("hostel:fee_generate"), {
+            "hostel": hostel.pk,
+            "fee_structure": fs_double.pk,
+            "academic_year": "2026-2027",
+            "billing_label": "Sem 1 Fee",
+            "due_date": (date.today() + timedelta(days=15)).isoformat(),
+        })
+        self.assertFalse(hm.HostelFee.objects.filter(student=self.stu1, fee_structure=fs_double).exists())
+
+        # Edit via ?edit=<pk> and configure real fee amount
+        edit_page = self.client.get(reverse("hostel:fee_structure_list") + f"?edit={fs_double.pk}")
+        self.assertEqual(edit_page.context["editing"], fs_double)
+        self.client.post(reverse("hostel:fee_structure_edit", args=[fs_double.pk]), {
+            "name": "2 Sharing Semester",
+            "hostel": hostel.pk,
+            "room_type": "double",
+            "academic_year": "2026-2027",
+            "billing_cycle": "semester",
+            "admission_fee": "0",
+            "room_rent": "24000",
+            "mess_fee": "12000",
+            "security_deposit": "0",
+            "electricity_charges": "0",
+            "maintenance_charges": "0",
+            "other_charges": "0",
+            "is_active": True,
+        })
+        fs_double.refresh_from_db()
+        self.assertEqual(fs_double.total, Decimal("36000.00"))
+
+        self.client.post(reverse("hostel:fee_generate"), {
+            "hostel": hostel.pk,
+            "fee_structure": fs_double.pk,
+            "academic_year": "2026-2027",
+            "billing_label": "Sem 1 Fee",
+            "due_date": (date.today() + timedelta(days=15)).isoformat(),
+        })
+        hf = hm.HostelFee.objects.get(student=self.stu1, fee_structure=fs_double)
+        self.assertEqual(hf.net, Decimal("36000.00"))
+        self.assertEqual(hf.invoice.net, Decimal("36000.00"))
+
+    def test_hostel_student_register_50_demo_filters_profile_and_exports(self):
+        from django.core.management import call_command
+
+        call_command("seed_hostel_fee_demo")
+        self.login(self.hostel_admin)
+
+        # Dashboard auto-shows 50 DEMO students when no genuine allocations exist
+        dash = self.client.get(reverse("hostel:dashboard"))
+        self.assertEqual(dash.status_code, 200)
+        self.assertEqual(dash.context["reg_total_students"], 50)
+        self.assertEqual(len(dash.context["register_rows"]), 50)
+        self.assertEqual(
+            dash.context["reg_ac_students"] + dash.context["reg_non_ac_students"], 50
+        )
+        self.assertEqual(
+            dash.context["reg_monthly_students"] + dash.context["reg_annual_students"], 50
+        )
+        self.assertContains(dash, "DEMO-26-001")
+        self.assertContains(dash, "DEMO-26-050")
+
+        # Search & Filters
+        r_q = self.client.get(reverse("hostel:dashboard") + "?mode=demo&reg_q=DEMO-26-001")
+        self.assertEqual(len(r_q.context["register_rows"]), 1)
+        row1 = r_q.context["register_rows"][0]
+        self.assertEqual(row1["annual_rent"], Decimal("110000.00"))
+        self.assertEqual(row1["monthly_rent"], Decimal("9166.67"))
+        self.assertEqual(row1["payment_plan_label"], "Yearly")
+
+        r_ac = self.client.get(reverse("hostel:dashboard") + "?mode=demo&reg_cat=ac&reg_plan=annual")
+        self.assertTrue(all(r["room_cat_code"] == "ac" and r["payment_plan"] == "annual" for r in r_ac.context["register_rows"]))
+
+        r_paid = self.client.get(reverse("hostel:dashboard") + "?mode=demo&reg_status=Paid")
+        self.assertTrue(all(r["payment_status"] == "Paid" for r in r_paid.context["register_rows"]))
+
+        # Student Profile detail view
+        prof = self.client.get(reverse("hostel:student_register_detail", args=[row1["alloc"].pk]))
+        self.assertEqual(prof.status_code, 200)
+        self.assertContains(prof, "DEMO-26-001")
+        self.assertContains(prof, "Payment History")
+
+        # Excel & PDF exports
+        xlsx_resp = self.client.get(reverse("hostel:dashboard") + "?mode=demo&export=xlsx")
+        self.assertEqual(xlsx_resp.status_code, 200)
+        self.assertIn("spreadsheetml", xlsx_resp["Content-Type"])
+        self.assertTrue(xlsx_resp.content.startswith(b"PK"))
+
+        pdf_resp = self.client.get(reverse("hostel:dashboard") + "?mode=demo&export=pdf")
+        self.assertEqual(pdf_resp.status_code, 200)
+        self.assertEqual(pdf_resp["Content-Type"], "application/pdf")
+        self.assertTrue(pdf_resp.content.startswith(b"%PDF"))

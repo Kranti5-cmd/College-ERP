@@ -24,14 +24,133 @@
     <div class="col-12 col-sm-6 col-lg-4 col-xl-3"><div class="card-p"><div class="stat"><div class="ico blue"><i class="fa-solid fa-bed"></i></div><div><div class="val">{{ total_beds }}</div><div class="lbl">Total Beds</div></div></div></div></div>
     <div class="col-12 col-sm-6 col-lg-4 col-xl-3"><div class="card-p"><div class="stat"><div class="ico green"><i class="fa-solid fa-user-check"></i></div><div><div class="val">{{ occupied_beds }}</div><div class="lbl">Occupied Beds</div></div></div></div></div>
     <div class="col-12 col-sm-6 col-lg-4 col-xl-3"><div class="card-p"><div class="stat"><div class="ico amber"><i class="fa-solid fa-bed-pulse"></i></div><div><div class="val">{{ available_beds }}</div><div class="lbl">Available Beds</div></div></div></div></div>
-    <div class="col-12 col-sm-6 col-lg-4 col-xl-3"><div class="card-p"><div class="stat"><div class="ico"><i class="fa-solid fa-users"></i></div><div><div class="val">{{ total_students }}</div><div class="lbl">Hostel Students</div></div></div></div></div>
+    <div class="col-12 col-sm-6 col-lg-4 col-xl-3"><div class="card-p"><div class="stat"><div class="ico"><i class="fa-solid fa-users"></i></div><div><div class="val">{{ reg_total_students }}</div><div class="lbl">Total Hostel Students</div></div></div></div></div>
+    <div class="col-12 col-sm-6 col-lg-4 col-xl-3"><div class="card-p"><div class="stat"><div class="ico blue"><i class="fa-solid fa-snowflake"></i></div><div><div class="val">{{ reg_ac_students }}</div><div class="lbl">AC Room Students</div></div></div></div></div>
+    <div class="col-12 col-sm-6 col-lg-4 col-xl-3"><div class="card-p"><div class="stat"><div class="ico"><i class="fa-solid fa-fan"></i></div><div><div class="val">{{ reg_non_ac_students }}</div><div class="lbl">Non-AC Room Students</div></div></div></div></div>
+    <div class="col-12 col-sm-6 col-lg-4 col-xl-3"><div class="card-p"><div class="stat"><div class="ico blue"><i class="fa-solid fa-calendar-day"></i></div><div><div class="val">{{ reg_monthly_students }}</div><div class="lbl">Monthly Plan Students</div></div></div></div></div>
+    <div class="col-12 col-sm-6 col-lg-4 col-xl-3"><div class="card-p"><div class="stat"><div class="ico green"><i class="fa-solid fa-calendar"></i></div><div><div class="val">{{ reg_annual_students }}</div><div class="lbl">Annual Plan Students</div></div></div></div></div>
+    <div class="col-12 col-sm-6 col-lg-4 col-xl-3"><div class="card-p"><div class="stat"><div class="ico blue"><i class="fa-solid fa-file-invoice-dollar"></i></div><div><div class="val">₹{{ reg_total_revenue|floatformat:0|intcomma }}</div><div class="lbl">Total Hostel Revenue</div></div></div></div></div>
+    <div class="col-12 col-sm-6 col-lg-4 col-xl-3"><div class="card-p"><div class="stat"><div class="ico green"><i class="fa-solid fa-circle-check"></i></div><div><div class="val">₹{{ reg_total_collected|floatformat:0|intcomma }}</div><div class="lbl">Total Collected Amount</div></div></div></div></div>
+    <div class="col-12 col-sm-6 col-lg-4 col-xl-3"><div class="card-p"><div class="stat"><div class="ico amber"><i class="fa-solid fa-hourglass-half"></i></div><div><div class="val">₹{{ reg_total_pending|floatformat:0|intcomma }}</div><div class="lbl">Total Pending Amount</div></div></div></div></div>
+    <div class="col-12 col-sm-6 col-lg-4 col-xl-3"><div class="card-p"><div class="stat"><div class="ico green"><i class="fa-solid fa-tags"></i></div><div><div class="val">₹{{ reg_total_discounts|floatformat:0|intcomma }}</div><div class="lbl">Total Discounts</div></div></div></div></div>
     <div class="col-12 col-sm-6 col-lg-4 col-xl-3"><div class="card-p"><div class="stat"><div class="ico blue"><i class="fa-solid fa-mars"></i></div><div><div class="val">{{ boys_students }}</div><div class="lbl">Boys Hostel</div></div></div></div></div>
     <div class="col-12 col-sm-6 col-lg-4 col-xl-3"><div class="card-p"><div class="stat"><div class="ico"><i class="fa-solid fa-venus"></i></div><div><div class="val">{{ girls_students }}</div><div class="lbl">Girls Hostel</div></div></div></div></div>
-    <div class="col-12 col-sm-6 col-lg-4 col-xl-3"><div class="card-p"><div class="stat"><div class="ico amber"><i class="fa-solid fa-indian-rupee-sign"></i></div><div><div class="val">₹{{ pending_fees|floatformat:0|intcomma }}</div><div class="lbl">Pending Fees</div></div></div></div></div>
     <div class="col-12 col-sm-6 col-lg-4 col-xl-3"><div class="card-p"><div class="stat"><div class="ico green"><i class="fa-solid fa-clipboard-user"></i></div><div><div class="val">{{ today_att_pct|default:"—" }}{% if today_att_pct is not None %}%{% endif %}</div><div class="lbl">Today Attendance</div></div></div></div></div>
     <div class="col-12 col-sm-6 col-lg-4 col-xl-3"><div class="card-p"><div class="stat"><div class="ico amber"><i class="fa-solid fa-suitcase-rolling"></i></div><div><div class="val">{{ pending_leaves }}</div><div class="lbl">Pending Leaves</div></div></div></div></div>
     <div class="col-12 col-sm-6 col-lg-4 col-xl-3"><div class="card-p"><div class="stat"><div class="ico"><i class="fa-solid fa-screwdriver-wrench"></i></div><div><div class="val">{{ pending_complaints }}</div><div class="lbl">Open Complaints</div></div></div></div></div>
     <div class="col-12 col-sm-6 col-lg-4 col-xl-3"><div class="card-p"><div class="stat"><div class="ico blue"><i class="fa-solid fa-id-card-clip"></i></div><div><div class="val">{{ active_visitors }}</div><div class="lbl">Active Visitors</div></div></div></div></div>
+</div>
+
+<div class="card-p mb-3">
+    <div class="card-head">
+        <h2>Hostel Student Register ({{ register_rows|length }}{% if register_rows|length != reg_total_students %} of {{ reg_total_students }}{% endif %})</h2>
+        <div class="d-flex gap-2 flex-wrap">
+            <a href="?mode={{ mode }}&reg_q={{ reg_q|urlencode }}&reg_hostel={{ reg_hostel|urlencode }}&reg_room={{ reg_room|urlencode }}&reg_cat={{ reg_cat|urlencode }}&reg_sharing={{ reg_sharing|urlencode }}&reg_plan={{ reg_plan|urlencode }}&reg_status={{ reg_status|urlencode }}&export=xlsx" class="btn-ghost btn-sm-p"><i class="fa-solid fa-file-excel text-success"></i> Export Excel</a>
+            <a href="?mode={{ mode }}&reg_q={{ reg_q|urlencode }}&reg_hostel={{ reg_hostel|urlencode }}&reg_room={{ reg_room|urlencode }}&reg_cat={{ reg_cat|urlencode }}&reg_sharing={{ reg_sharing|urlencode }}&reg_plan={{ reg_plan|urlencode }}&reg_status={{ reg_status|urlencode }}&export=pdf" class="btn-ghost btn-sm-p"><i class="fa-solid fa-file-pdf text-danger"></i> Export PDF</a>
+        </div>
+    </div>
+    <form method="get" class="row g-2 mb-3 align-items-end">
+        <input type="hidden" name="mode" value="{{ mode }}">
+        <div class="col-md-2"><label class="small">Search Name / Roll No</label><input name="reg_q" value="{{ reg_q }}" class="form-control form-control-sm" placeholder="Name or roll no…"></div>
+        <div class="col-md-2">
+            <label class="small">Hostel</label>
+            <select name="reg_hostel" class="form-select form-select-sm" onchange="this.form.submit()">
+                <option value="">All Hostels</option>
+                {% for h in hostels %}<option value="{{ h.pk }}" {% if h.pk|stringformat:"s" == reg_hostel %}selected{% endif %}>{{ h.name }}</option>{% endfor %}
+            </select>
+        </div>
+        <div class="col-md-1"><label class="small">Room No</label><input name="reg_room" value="{{ reg_room }}" class="form-control form-control-sm" placeholder="Room…"></div>
+        <div class="col-md-1">
+            <label class="small">AC / Non-AC</label>
+            <select name="reg_cat" class="form-select form-select-sm" onchange="this.form.submit()">
+                <option value="">All</option>
+                <option value="ac" {% if reg_cat == 'ac' %}selected{% endif %}>AC</option>
+                <option value="non_ac" {% if reg_cat == 'non_ac' %}selected{% endif %}>Non-AC</option>
+            </select>
+        </div>
+        <div class="col-md-2">
+            <label class="small">Sharing Type</label>
+            <select name="reg_sharing" class="form-select form-select-sm" onchange="this.form.submit()">
+                <option value="">All Sharing</option>
+                {% for k, v in sharing_choices %}<option value="{{ k }}" {% if k == reg_sharing %}selected{% endif %}>{{ v }}</option>{% endfor %}
+            </select>
+        </div>
+        <div class="col-md-1">
+            <label class="small">Plan</label>
+            <select name="reg_plan" class="form-select form-select-sm" onchange="this.form.submit()">
+                <option value="">All</option>
+                <option value="monthly" {% if reg_plan == 'monthly' %}selected{% endif %}>Monthly</option>
+                <option value="annual" {% if reg_plan == 'annual' %}selected{% endif %}>Yearly</option>
+            </select>
+        </div>
+        <div class="col-md-1">
+            <label class="small">Status</label>
+            <select name="reg_status" class="form-select form-select-sm" onchange="this.form.submit()">
+                <option value="">All</option>
+                <option value="Paid" {% if reg_status == 'Paid' %}selected{% endif %}>Paid</option>
+                <option value="Partial" {% if reg_status == 'Partial' %}selected{% endif %}>Partial</option>
+                <option value="Pending" {% if reg_status == 'Pending' %}selected{% endif %}>Pending</option>
+            </select>
+        </div>
+        <div class="col-md-2 d-flex gap-1">
+            <button class="btn-theme btn-sm-p w-100">Filter</button>
+            <a href="?mode={{ mode }}" class="btn-ghost btn-sm-p">Reset</a>
+        </div>
+    </form>
+    <div class="table-wrap" style="max-height:520px;overflow:auto;">
+        <table class="table-p">
+            <thead>
+                <tr>
+                    <th>Student Full Name</th>
+                    <th>Roll Number</th>
+                    <th>Hostel Name</th>
+                    <th>Block / Building</th>
+                    <th>Room No</th>
+                    <th>Room Type</th>
+                    <th>Sharing Type</th>
+                    <th>Monthly Rent</th>
+                    <th>Annual Rent</th>
+                    <th>Discount %</th>
+                    <th>Discount Amt</th>
+                    <th>Final Annual Fee</th>
+                    <th>Payment Plan</th>
+                    <th>Total Paid</th>
+                    <th>Remaining Balance</th>
+                    <th>Payment Status</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for r in register_rows %}
+                <tr>
+                    <td>
+                        <a href="{% url 'hostel:student_register_detail' r.alloc.pk %}" class="fw-semibold text-decoration-none">{{ r.student_name }}</a>
+                        {% if r.is_demo %}<span class="badge bg-warning text-dark ms-1">DEMO</span>{% endif %}
+                    </td>
+                    <td><a href="{% url 'hostel:student_register_detail' r.alloc.pk %}" class="text-decoration-none">{{ r.roll_no }}</a></td>
+                    <td>{{ r.hostel_name }}</td>
+                    <td>{{ r.block_name }}</td>
+                    <td><strong>{{ r.room_number }}</strong></td>
+                    <td><span class="badge {% if r.room_cat_code == 'ac' %}bg-primary{% else %}bg-secondary{% endif %}">{{ r.room_cat_label }}</span></td>
+                    <td>{{ r.sharing_label }}</td>
+                    <td>₹{{ r.monthly_rent|floatformat:2|intcomma }}</td>
+                    <td>₹{{ r.annual_rent|floatformat:0|intcomma }}</td>
+                    <td>{{ r.discount_pct|floatformat:1 }}%</td>
+                    <td class="text-success">{% if r.discount_amt > 0 %}₹{{ r.discount_amt|floatformat:0|intcomma }}{% else %}₹0{% endif %}</td>
+                    <td><strong>₹{{ r.final_annual_fee|floatformat:0|intcomma }}</strong></td>
+                    <td>{{ r.payment_plan_label }}</td>
+                    <td>₹{{ r.paid_amt|floatformat:0|intcomma }}</td>
+                    <td><strong>₹{{ r.balance_amt|floatformat:0|intcomma }}</strong></td>
+                    <td>
+                        <span class="st {% if r.payment_status == 'Paid' %}st-True{% elif r.payment_status == 'Partial' %}st-under_review{% else %}st-False{% endif %}">{{ r.payment_status }}</span>
+                        {% if r.is_overdue %}<span class="badge bg-danger ms-1">Overdue</span>{% endif %}
+                    </td>
+                </tr>
+                {% empty %}
+                <tr><td colspan="16" class="empty">No hostel student records matched the current filters.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
 </div>
 
 {% if emergency_alerts %}

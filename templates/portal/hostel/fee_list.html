@@ -27,15 +27,15 @@
         <h2>Batch Generate Hostel Fee Invoices</h2>
         <div class="d-flex gap-2 flex-wrap">
             <a href="{% url 'hostel:room_fee_setup' %}" class="btn-ghost btn-sm-p"><i class="fa-solid fa-sliders"></i> Room Fee Setup</a>
-            <a href="{% url 'hostel:fee_structure_list' %}" class="btn-ghost btn-sm-p"><i class="fa-solid fa-sitemap"></i> Fee Structures</a>
+            <a href="{% url 'hostel:fee_structure_list' %}" class="btn-ghost btn-sm-p"><i class="fa-solid fa-sitemap"></i> Fee Structure Management</a>
             <a href="{% url 'hostel:fee_manual' %}" class="btn-theme btn-sm-p"><i class="fa-solid fa-plus"></i> Assign Individual Fee / Fine</a>
         </div>
     </div>
     <form method="post" action="{% url 'hostel:fee_generate' %}" class="row g-2 align-items-end">{% csrf_token %}
         {% for field in gen_form %}
-        <div class="col-md-2"><label>{{ field.label }}</label>{{ field|bs }}</div>
+        <div class="{% if field.name == 'fee_structure' %}col-lg-3 col-md-4{% elif field.name == 'hostel' or field.name == 'billing_label' %}col-lg-2 col-md-4{% else %}col-lg-2 col-md-3{% endif %}"><label>{{ field.label }}</label>{{ field|bs }}</div>
         {% endfor %}
-        <div class="col-md-2"><button class="btn-theme w-100">Generate</button></div>
+        <div class="col-lg-1 col-md-2"><button class="btn-theme w-100">Generate</button></div>
     </form>
     {% if not has_fee_structures %}
     <div class="alert alert-warning small mt-3 mb-0">

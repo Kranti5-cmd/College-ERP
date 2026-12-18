@@ -191,6 +191,33 @@ def seed_initial_fee_chart(academic_year=None, user=None):
     return created_cfgs, created_structs
 
 
+def ensure_configurable_fee_structures(academic_year=None):
+    """Ensure configurable sharing fee structures (Single, 2, 3, 4 Sharing) exist with ₹0.00 (no dummy amounts)."""
+    ay = academic_year or academic_year_for(timezone.localdate())
+    created = 0
+    for rtype, label in m.HostelRoomFeeConfig.SharingType.choices:
+        if not m.HostelFeeStructure.objects.filter(room_type=rtype).exists():
+            m.HostelFeeStructure.objects.create(
+                name=label,
+                hostel=None,
+                room_category=m.HostelRoom.AcCategory.NON_AC,
+                room_type=rtype,
+                academic_year=ay,
+                billing_cycle=m.HostelFeeStructure.BillingCycle.SEMESTER,
+                admission_fee=Decimal("0.00"),
+                room_rent=Decimal("0.00"),
+                mess_fee=Decimal("0.00"),
+                security_deposit=Decimal("0.00"),
+                electricity_charges=Decimal("0.00"),
+                maintenance_charges=Decimal("0.00"),
+                other_charges=Decimal("0.00"),
+                annual_discount_percent=Decimal("0.00"),
+                is_active=True,
+            )
+            created += 1
+    return created
+
+
 def hostels_for_user(user):
     """Return hostels accessible to this user (wardens are scoped to assigned hostels)."""
     qs = m.Hostel.objects.all()

@@ -7,6 +7,7 @@ app_name = "hostel"
 urlpatterns = [
     # Dashboard & Student/Parent Portal
     path("", dashboard.dashboard, name="dashboard"),
+    path("register/<int:alloc_id>/", dashboard.student_register_detail, name="student_register_detail"),
     path("my/", dashboard.my_hostel, name="my_hostel"),
 
     # Masters (Hostel -> Block -> Floor -> Room -> Bed)

@@ -492,7 +492,8 @@ def fee_structure_list(request, pk=None):
 
     structures = m.HostelFeeStructure.objects.select_related("hostel")
     can_edit = can(request.user, "hostel_fees", FULL)
-    editing = get_object_or_404(m.HostelFeeStructure, pk=pk) if pk else None
+    edit_pk = pk or request.GET.get("edit")
+    editing = get_object_or_404(m.HostelFeeStructure, pk=edit_pk) if edit_pk else None
     form = f.HostelFeeStructureForm(
         request.POST if (request.method == "POST" and "save_sharing_structures" not in request.POST) else None,
         instance=editing,
@@ -660,6 +661,12 @@ def fee_generate(request):
     if form.is_valid():
         d = form.cleaned_data
         fs = d["fee_structure"]
+        if fs.total <= Decimal("0"):
+            messages.warning(
+                request,
+                f"Fee structure '{fs.name}' has ₹0.00 total. Please configure its fee amount in Fee Structure Management first.",
+            )
+            return redirect("hostel:fee_list")
         allocs = m.HostelAllocation.objects.filter(
             status__in=["allocated", "checked_in"], room__room_type=fs.room_type
         ).select_related("student__user", "student__parent", "hostel")

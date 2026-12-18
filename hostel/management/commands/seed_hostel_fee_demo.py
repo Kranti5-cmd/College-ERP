@@ -142,18 +142,43 @@ class Command(BaseCommand):
             },
         )
 
-        # Map current active rent per (room_category, room_type) from DB config
-        def active_rent(rtype, rcat):
-            cfg = (
-                hm.HostelRoomFeeConfig.objects.filter(
-                    hostel__isnull=True, room_type=rtype, room_category=rcat, is_active=True
-                )
-                .order_by("-effective_date", "-id")
-                .first()
-            )
-            return cfg.monthly_fee if cfg else Decimal("4000")
-
+        # Map current active rent per (room_category, room_type) using the exact annual fee schedule
+        demo_annual_schedule = {
+            ("non_ac", "single"): Decimal("85000.00"),
+            ("non_ac", "double"): Decimal("75000.00"),
+            ("non_ac", "triple"): Decimal("65000.00"),
+            ("non_ac", "four"): Decimal("60000.00"),
+            ("ac", "single"): Decimal("110000.00"),
+            ("ac", "double"): Decimal("90000.00"),
+            ("ac", "triple"): Decimal("80000.00"),
+            ("ac", "four"): Decimal("70000.00"),
+        }
         cap_map = {"single": 1, "double": 2, "triple": 3, "four": 4}
+        for demo_hostel in (demo_bh, demo_gh):
+            for (rcat, rtype), annual_amt in demo_annual_schedule.items():
+                monthly_amt = (annual_amt / Decimal("12")).quantize(Decimal("0.01"))
+                hm.HostelRoomFeeConfig.objects.update_or_create(
+                    hostel=demo_hostel,
+                    academic_year=ay,
+                    room_category=rcat,
+                    room_type=rtype,
+                    defaults={
+                        "monthly_fee": monthly_amt,
+                        "mess_fee": Decimal("0.00"),
+                        "room_capacity": cap_map[rtype],
+                        "security_deposit": Decimal("0.00"),
+                        "admission_fee": Decimal("0.00"),
+                        "additional_charges": Decimal("0.00"),
+                        "annual_discount_percent": Decimal("10.00"),
+                        "effective_date": today,
+                        "is_active": True,
+                        "updated_by": admin_user,
+                    },
+                )
+
+        def active_rent(rtype, rcat):
+            annual_amt = demo_annual_schedule.get((rcat, rtype), Decimal("60000.00"))
+            return (annual_amt / Decimal("12")).quantize(Decimal("0.01"))
 
         def build_demo_rooms(hostel, spec):
             beds_by_key = {}
@@ -292,6 +317,18 @@ class Command(BaseCommand):
             hf = hm.HostelFee.objects.filter(allocation=alloc, is_demo=True).first()
             if not hf:
                 continue
+
+            # Ensure exact annual rent & 10% annual advance discount from the schedule
+            exact_annual_rent = demo_annual_schedule[(rcat, rtype)]
+            exact_monthly_rent = (exact_annual_rent / Decimal("12")).quantize(Decimal("0.01"))
+            if plan == hm.HostelAllocation.PaymentPlan.ANNUAL:
+                hf.room_rent = exact_annual_rent
+                hf.annual_discount_amount = (exact_annual_rent * Decimal("0.10")).quantize(Decimal("0.01"))
+            else:
+                hf.room_rent = exact_monthly_rent
+                hf.annual_discount_amount = Decimal("0.00")
+            hf.save(update_fields=["room_rent", "annual_discount_amount", "updated_at"])
+            hf.ensure_invoice()
 
             # Backdate due_date for overdue cohort cleanly
             if 34 <= idx <= 41:
